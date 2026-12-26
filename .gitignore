@@ -1,0 +1,38 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest_tmp/
+.uv-cache/
+*.egg-info/
+dist/
+build/
+
+# C / compiled artifacts
+*.exe
+*.dll
+*.so
+*.o
+
+# Simulation & logs
+*.raw
+*.op.raw
+*.log
+*.db
+*.tmp
+
+# Generated outputs & runtime data
+out/
+output/
+state/
+.tmp/
+*.wav
+
+# Secrets & env
+.env
+*.secret
+
+# OS noise
+.DS_Store
+Thumbs.db
