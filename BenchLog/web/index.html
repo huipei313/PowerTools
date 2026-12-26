@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BenchLog 测试录入</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="mock" class="mock" role="note" hidden>MOCK DEMO：虚构演示项目，不是硬件实测</div>
+<main>
+  <header>
+    <h1 id="project">BenchLog 测试录入</h1>
+    <p id="description" class="muted"></p>
+  </header>
+  <p id="offline" class="message error">页面尚未连接到 BenchLog 服务。请运行 benchlog serve，并通过它给出的地址打开本页。</p>
+
+  <form id="form" novalidate hidden>
+    <fieldset>
+      <legend>工况</legend>
+      <div id="conditions" class="choices"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>数据来源</legend>
+      <div id="sources" class="choices"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>图片</legend>
+      <div class="buttons">
+        <label class="button">拍照<input id="camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+        <label class="button">选择图片<input id="gallery" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" multiple></label>
+      </div>
+      <ul id="images"></ul>
+    </fieldset>
+
+    <fieldset>
+      <legend>读数</legend>
+      <div id="fields"></div>
+    </fieldset>
+
+    <section id="preview" aria-live="polite" hidden>
+      <h2>自动计算</h2>
+      <dl id="derived"></dl>
+      <ul id="warnings" class="warnings"></ul>
+      <div id="comparison"></div>
+    </section>
+
+    <fieldset>
+      <legend>补充信息</legend>
+      <label class="field">测试日期<input id="date" type="date" required></label>
+      <div id="tags" class="choices"></div>
+      <label class="field">其他标签（用逗号分隔）<input id="extra-tags" type="text" autocomplete="off"></label>
+      <label class="field">备注<textarea id="notes" rows="3" maxlength="4000"></textarea></label>
+    </fieldset>
+
+    <div id="message" class="message" role="status" hidden></div>
+    <button id="submit" class="primary" type="submit">提交归档</button>
+  </form>
+
+  <section id="history" hidden>
+    <h2>最近归档</h2>
+    <ul id="records"></ul>
+    <button id="report" type="button" class="button">生成报告</button>
+    <div id="report-result" class="message" role="status" hidden></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

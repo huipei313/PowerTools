@@ -1,0 +1,28 @@
+* Generic open-loop synchronous buck (simplified switches and diode)
+.param Vin=12 D=0.43 fsw=500k T={1/fsw} tr=5n
+.param L=4.7u DCR=15m Cout=44u ESR=5m ESL=1n Coss=500p
+.param Rhs=20m Rls=12m Vf=0.7 tdead=30n Rload=1
+Vin in 0 {Vin}
+Vgh gh 0 PULSE(0 1 {tdead} {tr} {tr} {D*T-tr} {T})
+Vgl gl 0 PULSE(1 0 0 {tr} {tr} {D*T+2*tdead-tr} {T})
+S1 in sw gh 0 SWH
+S2 sw 0 gl 0 SWL
+D2 0 sw DBODY
+Csw sw 0 {Coss}
+L1 sw out {L} Rser={DCR}
+C1 out 0 {Cout} Rser={ESR} Lser={ESL}
+R1 out 0 {Rload}
+.model SWH SW(Ron={Rhs} Roff=1Meg Vt=0.5 Vh=-0.2)
+.model SWL SW(Ron={Rls} Roff=1Meg Vt=0.5 Vh=-0.2)
+.model DBODY D(Ron=10m Roff=1Meg Vfwd={Vf})
+* start at the inductor-current valley, then wait ~9 time constants (2*Rload*Cout) before measuring
+.ic V(out)={D*Vin} I(L1)={D*Vin/Rload-D*(1-D)*Vin*T/L/2}
+* 2n max step: 10n biases the ripple by about 1 mV when tdead changes
+.tran 0 900u 800u 2n
+.meas TRAN vout AVG V(out)
+.meas TRAN vripple PP V(out)
+.meas TRAN ilpp PP I(L1)
+.meas TRAN pin AVG -V(in)*I(Vin)
+.meas TRAN pout AVG V(out)*I(R1)
+.meas TRAN eff PARAM 100*pout/pin
+.end

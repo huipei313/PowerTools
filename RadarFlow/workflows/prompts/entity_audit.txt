@@ -1,0 +1,7 @@
+请使用 workflow 完成一次 RadarFlow 实体核验（我明确同意运行多 Agent workflow）。主题文件：topics/my_audit.yaml
+
+1. 运行 uv run radarflow plan topics/my_audit.yaml，得到 JSON。
+2. 用 Workflow 工具运行 workflows/entity_audit.workflow.js（scriptPath），args 为该 JSON 对象。
+3. 完成后只汇报：已核验与待核对字段数、未解决的冲突、diff_report.md 与 dashboard.html 的路径。
+
+约束：查不到的内容保持“待核对”，不要补写；不要发送任何外部消息；不要执行 git 操作；任何一步失败就停止并说明原因。

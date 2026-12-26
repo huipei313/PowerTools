@@ -1,0 +1,31 @@
+{
+  "schema": "loopplay/1",
+  "name": "Boost · RHPZ 限制带宽",
+  "description": "通用 12 V→24 V 示例，穿越频率被右半平面零点限制。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "boost",
+    "params": {
+      "Vin": 12,
+      "Vout": 24,
+      "Iout": 2,
+      "L": 2.2e-05,
+      "Co": 0.00047,
+      "rL": 0.03,
+      "rC": 0.01,
+      "fsw": 300000.0,
+      "Vm": 1
+    }
+  },
+  "compensator": {
+    "type": "type3",
+    "form": "pz",
+    "params": {
+      "fi": 30,
+      "fz1": 500,
+      "fz2": 800,
+      "fp1": 150000.0,
+      "fp2": 50000.0
+    }
+  }
+}

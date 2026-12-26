@@ -1,0 +1,23 @@
+{
+  "schema": "loopplay/1",
+  "name": "自定义 S 域 · 二阶对象 + PI",
+  "description": "多项式系数输入示例（降幂）。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "custom",
+    "params": {
+      "domain": "s",
+      "input": "poly",
+      "num": "1",
+      "den": "1e-6, 2e-3, 1"
+    }
+  },
+  "compensator": {
+    "type": "pi",
+    "form": "gain",
+    "params": {
+      "Kp": 0.5,
+      "Ki": 300
+    }
+  }
+}

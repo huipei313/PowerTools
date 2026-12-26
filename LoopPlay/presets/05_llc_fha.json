@@ -1,0 +1,36 @@
+{
+  "schema": "loopplay/1",
+  "name": "LLC · FHA 增益与 ZVS 边界",
+  "description": "半桥 LLC；环路部分为准静态近似，仅供低频趋势参考。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "llc",
+    "params": {
+      "bridge": "half",
+      "fsMode": "solve",
+      "fsw": 100000.0,
+      "Vin": 400,
+      "Vout": 24,
+      "Iout": 10,
+      "n": 8.5,
+      "Lr": 6e-05,
+      "Cr": 4.2e-08,
+      "Lm": 0.0003,
+      "Co": 0.001,
+      "rC": 0.005,
+      "rW": 0.01,
+      "Kvco": 50000.0,
+      "Coss": 2e-10,
+      "tDead": 3e-07
+    }
+  },
+  "compensator": {
+    "type": "type2",
+    "form": "pz",
+    "params": {
+      "fi": 400,
+      "fz1": 3000,
+      "fp1": 50000
+    }
+  }
+}

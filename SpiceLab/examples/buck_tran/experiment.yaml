@@ -1,0 +1,24 @@
+# 示例 2：开环同步 Buck（瞬态，严格串行）。开关为简化模型，效率不含真实 MOSFET 开关损耗与驱动损耗。
+name: 同步 Buck 简化瞬态
+netlist: buck.cir
+timeout_s: 120
+
+metrics:
+  - {name: vripple, label: 输出纹波, unit: V, max: 30m, margin: 20%}
+  - {name: ilpp, label: 电感电流纹波, unit: A, max: 2.5, margin: 20%}
+  - {name: eff, label: 效率, unit: "%", min: 92, margin_abs: 1}
+  - {name: vout, label: 输出电压, unit: V, min: 4.75, max: 5.25}
+
+grid:
+  x: {param: fsw, unit: Hz, values: [200k, 300k, 400k, 500k, 700k, 1Meg]}
+  y: {param: L, unit: H, values: [1u, 2.2u, 3.3u, 4.7u, 6.8u, 10u]}
+
+# off 表示理想化；LTspice 不允许 0 Ω，因此用极小值代替。
+ablation:
+  factors:
+    - {name: 电感 DCR, off: {params: {DCR: 1u}}}
+    - {name: 开关导通电阻, off: {params: {Rhs: 10u, Rls: 10u}}}
+    - {name: 电容 ESR, off: {params: {ESR: 1u}}}
+    - {name: 电容 ESL, off: {params: {ESL: 1p}}}
+    - {name: 死区时间, off: {params: {tdead: 5n}}}
+    - {name: 开关节点电容, off: {remove: [Csw]}}

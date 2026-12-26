@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoopPlay · 电力电子环路与波形游乐场</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="bench">
+<header class="top">
+  <h1>LoopPlay</h1>
+  <nav role="tablist" aria-label="模式">
+    <button role="tab" data-tab="bench" aria-selected="true">环路工作台</button>
+    <button role="tab" data-tab="challenge" aria-selected="false">调参闯关</button>
+    <button role="tab" data-tab="audio" aria-selected="false">听觉实验室</button>
+  </nav>
+  <p class="source">计算模型 / 数值仿真，非硬件实测</p>
+  <output id="frame" title="最近一次重算与重绘耗时，16.7 ms 以内即可维持 60 fps">– ms</output>
+</header>
+
+<main id="loop-view">
+  <aside class="controls" aria-label="参数">
+    <section id="preset-box">
+      <h2>方案</h2>
+      <select id="preset" aria-label="选择方案"></select>
+      <p id="preset-desc" class="hint"></p>
+      <div class="row"><input id="preset-name" type="text" maxlength="80" placeholder="自定义方案名称" aria-label="自定义方案名称"><button id="preset-save">保存</button></div>
+      <div class="row"><button id="preset-export">导出 JSON</button><button id="preset-import">导入 JSON</button><button id="preset-delete" disabled>删除</button></div>
+      <input id="preset-file" type="file" accept=".json,application/json" hidden>
+    </section>
+    <section><h2>功率级 / 对象</h2><select id="topo" aria-label="拓扑"></select><div id="topo-fields"></div></section>
+    <section>
+      <h2>补偿器</h2>
+      <div class="row"><select id="comp" aria-label="补偿器类型"></select><select id="comp-form" aria-label="参数形式"></select></div>
+      <div id="comp-fields"></div>
+    </section>
+    <section data-fixed><h2>数字控制</h2><div id="digital-fields"></div></section>
+    <section data-fixed data-power><h2>输入滤波器</h2><div id="filter-fields"></div></section>
+    <section data-fixed><h2>反馈与激励</h2><div id="misc-fields"></div></section>
+  </aside>
+
+  <div class="stage">
+    <section id="challenge-box" hidden>
+      <div class="row wrap">
+        <div id="levels" class="seg" role="group" aria-label="难度"></div>
+        <label class="inline">关卡种子 <input id="seed" type="text" inputmode="numeric" placeholder="随机" size="10"></label>
+        <button id="ch-new" class="primary">生成新关卡</button>
+        <button id="ch-submit" disabled>提交判定</button>
+        <button id="ch-giveup" disabled>放弃</button>
+        <span id="ch-status" role="status"></span>
+      </div>
+      <ul id="goals"></ul>
+      <p id="stats" class="hint"></p>
+    </section>
+    <div id="error" role="alert" hidden></div>
+    <div id="metrics" class="metrics"></div>
+    <div id="warnings" role="status"></div>
+    <div class="plots">
+      <figure class="bode"><figcaption>Bode 图<span class="legend"><i class="c1"></i>开环<i class="c2"></i>闭环<i class="c3"></i>相位</span></figcaption><canvas id="cv-bode" aria-label="Bode 图"></canvas></figure>
+      <figure><figcaption>零极点<span class="seg small" id="pz-mode"></span></figcaption><canvas id="cv-pz" aria-label="零极点分布"></canvas></figure>
+      <figure><figcaption><span id="step-title">负载阶跃响应</span></figcaption><canvas id="cv-step" aria-label="时域阶跃响应"></canvas></figure>
+      <figure><figcaption><span id="aux-title">补偿器实现</span><span class="seg small" id="aux-mode"></span></figcaption><canvas id="cv-aux" aria-label="LLC 增益或阻抗曲线"></canvas><div id="aux-text"></div></figure>
+    </div>
+  </div>
+</main>
+
+<main id="audio-view" hidden>
+  <aside class="controls" aria-label="声音参数">
+    <section>
+      <h2>波形</h2>
+      <div id="au-mode" class="seg stack" role="group" aria-label="波形类型"></div>
+      <p id="au-desc" class="hint"></p>
+      <div id="au-quick" class="row wrap"></div>
+      <div id="au-fields"></div>
+    </section>
+    <section>
+      <h2>播放</h2>
+      <div class="row"><button id="au-play" class="primary">播放</button><button id="au-wav">导出 WAV</button></div>
+      <label class="field"><span>音量</span><input id="au-vol" type="range" min="0" max="100" value="25"></label>
+      <p class="hint">高频单音较刺耳，请先从低音量开始。声音由模型合成，不是器件录音。</p>
+    </section>
+  </aside>
+  <div class="stage">
+    <div id="au-metrics" class="metrics"></div>
+    <div class="plots audio">
+      <figure class="bode"><figcaption>时域波形</figcaption><canvas id="cv-wave" aria-label="时域波形"></canvas></figure>
+      <figure><figcaption>合成信号频谱</figcaption><canvas id="cv-spec" aria-label="频谱"></canvas></figure>
+      <figure><figcaption><span id="au-aux-title"></span></figcaption><canvas id="cv-auaux" aria-label="辅助曲线"></canvas></figure>
+    </div>
+  </div>
+</main>
+
+<script src="js/engine/math.js"></script>
+<script src="js/engine/topologies.js"></script>
+<script src="js/engine/compensator.js"></script>
+<script src="js/engine/loop.js"></script>
+<script src="js/engine/audio.js"></script>
+<script src="js/engine/challenge.js"></script>
+<script src="js/config/schema.js"></script>
+<script src="js/config/levels.js"></script>
+<script src="js/config/presets-data.js"></script>
+<script src="js/ui/plot.js"></script>
+<script src="js/ui/controls.js"></script>
+<script src="js/ui/loop-view.js"></script>
+<script src="js/ui/challenge-view.js"></script>
+<script src="js/ui/audio-view.js"></script>
+<script src="js/ui/app.js"></script>
+</body>
+</html>

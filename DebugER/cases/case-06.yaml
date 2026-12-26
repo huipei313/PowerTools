@@ -1,0 +1,135 @@
+# 教学模拟病例：全部读数为按电路关系推算的合成数据，不是硬件实测。
+schema: 1
+id: case-06
+title: 电机一转，串口就乱码，线还发热
+domain: 接地与防护
+difficulty: 5
+synthetic: true
+budget: 9
+
+symptom: |
+  电池供电的电机控制板通过一根串口线连接上位机。电机不转时通信正常。
+  电机一带载（约 3 A），串口就频繁出现乱码，用手能摸到串口线微微发热。
+
+facts:
+  - 电池负极 BATN 与上位机共用机柜接地，都等于大地。
+  - 控制板的地 PGND 经防反接管 Q1 回到 BATN；串口线的地芯把 PGND 与上位机的地连在一起。
+  - Q1 是低边 N 沟道 MOS，源极接 PGND，漏极接 BATN，体二极管从 PGND 指向 BATN。
+  - 串口为 115200 8N1，3.3 V 电平。上位机低电平门限最高 0.80 V。
+  - 除非特别说明，读数都在电机带载 3 A 时取得；电阻与通断在断电后测量，串口线保持连接。
+
+topology:
+  size: [960, 550]
+  nodes:
+    - {id: VBAT, label: VBAT 12V, at: [200, 70], path: [[70, 220], [70, 70], [580, 70], [580, 145]]}
+    - {id: BATN, label: BATN 大地, at: [420, 500], path: [[70, 300], [70, 500], [870, 500], [802, 500], [802, 240], [790, 240], [815, 240]], ground: earth}
+    - {id: PGND, label: PGND 板级地, at: [520, 360], path: [[240, 360], [672, 360], [672, 240], [655, 240], [690, 240]], ground: cold}
+    - {id: GATE, at: [340, 270], path: [[300, 430], [340, 430], [340, 200]]}
+    - {id: TXD, at: [672, 200], path: [[655, 200], [690, 200]]}
+    - {id: RXD, at: [802, 200], path: [[790, 200], [815, 200]]}
+  components:
+    - {id: BT1, kind: source, at: [70, 260], rot: 90, value: 12V 电池, info: 铅酸电池，内阻约 20 mΩ, pins: {p: VBAT, n: BATN}}
+    - {id: Q1, kind: nmos, at: [260, 430], rot: 180, value: 防反接管, info: 导通电阻 5 mΩ（Vgs 为 10 V 时），体二极管压降约 0.7 V, label_side: left, pins: {g: GATE, d: BATN, s: PGND}}
+    - {id: R1, kind: resistor, at: [340, 160], rot: 90, value: 10k, info: Q1 栅极偏置电阻, pins: {a: VBAT, b: GATE}}
+    - {id: R2, kind: resistor, at: [420, 430], value: 100k, info: Q1 栅源泄放电阻, label_side: bottom, pins: {a: GATE, b: PGND}}
+    - {id: M1, kind: load, at: [440, 220], rot: 90, value: 电机 3A, info: 直流电机与驱动级，断电绕组电阻约 2.1 Ω, pins: {a: VBAT, b: PGND}}
+    - {id: U1, kind: ic, at: [580, 220], size: [120, 120], value: 控制板 MCU, info: 自带 3.3 V 稳压，以 PGND 为参考, sides: {top: [VIN], right: [TXD, SG], bottom: [GND]}, pins: {VIN: VBAT, TXD: TXD, SG: PGND, GND: PGND}}
+    - {id: W1, kind: ic, at: [740, 220], size: [70, 120], value: 串口线, info: 信号芯 0.3 Ω，地芯 0.5 Ω，按信号电流设计, sides: {left: [A1, A2], right: [B1, B2]}, pins: {A1: TXD, A2: PGND, B1: RXD, B2: BATN}}
+    - {id: U2, kind: ic, at: [870, 220], size: [80, 120], value: 上位机, info: 以大地为参考，低电平门限最高 0.80 V, sides: {left: [RXD, SG], bottom: [PE]}, pins: {RXD: RXD, SG: BATN, PE: BATN}}
+
+instruments:
+  dmm:
+    dcv:
+      - ref: BATN
+        values: {VBAT: 12.00, PGND: 0.68, GATE: 0.68, TXD: 3.98, RXD: 3.98}
+        jitter: {PGND: 0.03, GATE: 0.03}
+    ohm:
+      - {a: PGND, b: BATN, ohms: 0.5}
+      - {a: VBAT, b: GATE, ohms: 100000}
+      - {a: GATE, b: PGND, ohms: 100000}
+      - {a: GATE, b: BATN, ohms: 100000}
+      - {a: VBAT, b: PGND, ohms: 2.1}
+      - {a: VBAT, b: BATN, ohms: 2.6}
+      - {a: TXD, b: RXD, ohms: 0.3}
+      - {a: TXD, b: PGND, ohms: 47000}
+      - {a: RXD, b: BATN, ohms: 47000}
+  scope:
+    probes: [long_clip, spring, diff]
+    waves:
+      - {node: RXD, ground: BATN, window: 2.0e-4, trigger: 起始位, wave: {type: uart, bytes: [0x55, 0x31], baud: 115200, high: 3.98, low: 0.78, edge_ns: 60, noise: 0.07}}
+      - {node: TXD, ground: BATN, window: 2.0e-4, trigger: 起始位, wave: {type: uart, bytes: [0x55, 0x31], baud: 115200, high: 3.98, low: 0.78, edge_ns: 60, noise: 0.07}}
+      - {node: TXD, ground: PGND, window: 2.0e-4, trigger: 起始位, wave: {type: uart, bytes: [0x55, 0x31], baud: 115200, high: 3.3, low: 0.1, edge_ns: 60, noise: 0.02}}
+      - {node: PGND, ground: BATN, window: 2.0e-4, wave: {type: ripple, level: 0.68, pp: 0.12, freq: 20000, spike: 0.3, edge_ns: 40, noise: 0.015}}
+      - {node: GATE, ground: BATN, window: 2.0e-4, wave: {type: ripple, level: 0.68, pp: 0.12, freq: 20000, spike: 0.3, edge_ns: 40, noise: 0.015}}
+      - {node: GATE, ground: PGND, window: 2.0e-4, wave: {type: dc, level: 0.0, noise: 0.015}}
+      - {node: VBAT, ground: BATN, window: 2.0e-4, wave: {type: ripple, level: 12.0, pp: 0.08, freq: 20000, spike: 0.5, edge_ns: 40, noise: 0.02}}
+  thermal:
+    ambient: 25
+    spots:
+      - {component: Q1, temp: 63}
+      - {component: W1, temp: 46}
+      - {component: M1, temp: 52}
+      - {component: U1, temp: 33}
+  psu:
+    node: VBAT
+    voltage: 12
+    limits:
+      - {amps: 0.5, volts: 1.6, current: 0.5, mode: CC, observe: 电源进入限流，电机不转，控制板也因欠压没有启动。这一档看不到通信现象。}
+      - {amps: 2, volts: 7.2, current: 2.0, mode: CC, observe: 电机低速转动，串口偶尔出错。负载电流变小后，出错次数明显减少。}
+      - {amps: 5, volts: 12.0, current: 3.05, mode: CV, observe: 电机正常带载，串口频繁出错，串口线逐渐发热。}
+
+hazards:
+  - id: loop-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [PGND]}
+    effect: alarm
+    steps: 2
+    score: 14
+    title: 探头地线开始发烫，波形却“变好了”
+    message: 示波器地线就是大地，也就是 BATN。夹到 PGND 后，探头地线并联在 Q1 两端，负载电流改从探头流走，既掩盖故障又可能烧坏探头。以 PGND 为参考时请用差分探头。
+  - id: live-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [VBAT, GATE, TXD, RXD]}
+    effect: trip
+    steps: 2
+    score: 18
+    title: 电池经探头地线短路，保险丝熔断
+    message: 电池没有限流，短路电流可达数百安。地线夹只能接在与大地同电位的 BATN 上。
+
+options:
+  causes:
+    - {id: baud-drift, text: 控制板时钟偏差过大，串口波特率与上位机不一致}
+    - {id: motor-emi, text: 电机换向噪声耦合进 TXD 信号线，造成随机误码}
+    - {id: gate-unbiased, text: Q1 栅极没有得到偏置，负载电流流经体二极管，并从串口地芯分流}
+    - {id: q1-reversed, text: Q1 的漏极与源极装反，体二极管方向与设计相反}
+    - {id: battery-sag, text: 电池内阻过大，电机带载时 VBAT 跌落使控制板工作异常}
+  fixes:
+    - {id: repair-bias, text: 修复 R1 偏置支路，确认带载时 Q1 的 Vgs 高于 10 V}
+    - {id: isolate-comm, text: 串口改用隔离收发，或保证信号地不承担负载回流}
+    - {id: thicker-gnd, text: 把串口线的地芯加粗，让它能承受更大的电流}
+    - {id: lower-baud, text: 把波特率降低到 9600，提高容错能力}
+    - {id: short-q1, text: 直接短接 Q1 的漏极与源极，消除压降}
+
+scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
+
+answer:
+  cause: gate-unbiased
+  fixes: [repair-bias, isolate-comm]
+  evidence:
+    - {instrument: dmm, mode: dcv, node: GATE, ref: PGND, why: Q1 的 Vgs 为 0 V，按 R1、R2 分压正常应约为 10.9 V。沟道没有打开，电流只能走体二极管。}
+    - {instrument: dmm, mode: dcv, node: PGND, ref: BATN, why: 板级地被抬高 0.68 V，正好是体二极管的压降。Q1 正常导通时只应有约 15 mV。}
+    - {instrument: scope, node: RXD, ref: BATN, why: 上位机看到的低电平被整体抬高到约 0.78 V，贴着 0.80 V 门限，稍有噪声就误判；位宽则是正确的。}
+  why_not:
+    baud-drift: 波形上每位宽约 8.7 us，与 115200 相符。电机停转时通信正常，时钟偏差不会随负载变化。
+    motor-emi: 低电平是整体稳定抬高，而不是叠加偶发尖峰；以 PGND 为参考时 TXD 波形很干净。
+    q1-reversed: 若漏源装反，体二极管会反向，正常供电时在 Vgs 为 0 V 的情况下板子根本不能工作。
+    battery-sag: 带载时 VBAT 仍有 12.0 V。
+  mechanism: |
+    低边防反接管正常工作时，栅极经 R1 偏置，沟道把体二极管短接，5 mΩ 上 3 A 只产生约 15 mV。
+    R1 支路开路后，R2 把栅极拉到源极，Vgs = 0 V，沟道关闭。电流从 PGND 经体二极管流向 BATN，板级地抬高约 0.68 V。
+    串口线的地芯同时连着 PGND 与大地，等于并联在 Q1 两端。0.68 V 加在 0.5 Ω 上，约有 1.4 A 负载电流从通信线流过，线上发热约 0.9 W；其余约 1.6 A 流过体二极管，发热约 1.1 W。
+    上位机以大地为参考，看到的 TXD 低电平是 0.68 + 0.1 ≈ 0.78 V，几乎没有噪声裕量。
+    断电测 PGND 到 BATN 只有 0.5 Ω，看似 Q1 导通良好，其实量到的是串口线地芯。VBAT 到 GATE 量到 100 kΩ，走的是电机绕组串 R2 的路径；R1 完好时 10 kΩ 与它并联，这里应约为 9.1 kΩ。
+  lessons:
+    - 在线测电阻时要想清楚所有并联路径，最好先断开外部线缆。
+    - 量“地”与“地”之间的带载压差，是排查地回路最快的一步。
+    - 防反接管发热时先量 Vgs。压降约 0.7 V 就说明只有体二极管在导通。
+    - 示波器地线会成为新的地回路，接上之后故障消失也是一条线索。

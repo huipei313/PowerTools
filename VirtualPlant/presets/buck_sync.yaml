@@ -1,0 +1,70 @@
+# 通用同步 Buck 示例。数值为通用教学取值，不对应任何具体板卡。
+title: 通用同步 Buck 变换器
+description: 电压外环 + 电流内环，含负载阶跃、过流 / 过压 / 欠压保护。时间按 1/50 慢放以显示开关纹波。
+
+plant: {type: buck_sync}
+sim: {dt: 1.0e-6, time_scale: 0.02, sample_every: 1, seed: 1}
+
+params:
+  vref:    {label: 输出电压设定, value: 5, min: 0.5, max: 20, step: 0.05, unit: V, group: 设定}
+  vin:     {label: 输入电压, value: 24, min: 6, max: 60, step: 0.5, unit: V, group: 工况}
+  i_load:  {label: 恒流负载, value: 0, min: 0, max: 10, step: 0.1, unit: A, group: 工况}
+  r_load:  {label: 负载电阻, value: 2.5, min: 0.2, max: 100, unit: Ω, log: true, group: 工况}
+  l:       {label: 电感 L, value: 22.0e-6, min: 2.2e-6, max: 220.0e-6, unit: H, log: true, group: 功率级}
+  c:       {label: 输出电容 C, value: 220.0e-6, min: 22.0e-6, max: 2.2e-3, unit: F, log: true, group: 功率级}
+  esr:     {label: 电容 ESR, value: 0.01, min: 0.001, max: 0.2, unit: Ω, log: true, group: 功率级}
+  dcr:     {label: 电感 DCR, value: 0.015, min: 0.001, max: 0.2, unit: Ω, log: true, group: 功率级}
+  rds_on:  {label: 开关管 Rds(on), value: 0.01, min: 0.001, max: 0.2, unit: Ω, log: true, group: 功率级}
+  fsw:     {label: 开关频率, value: 100.0e+3, min: 50.0e+3, max: 200.0e+3, step: 1000, unit: Hz, group: 功率级}
+  ripple:  {label: 显示开关纹波, value: true, group: 功率级}
+  kp_v:    {label: 电压环 Kp, value: 5, min: 0, max: 20, step: 0.01, group: 环路}
+  ki_v:    {label: 电压环 Ki, value: 15000, min: 0, max: 100000, step: 100, group: 环路}
+  kp_i:    {label: 电流环 Kp, value: 0.08, min: 0, max: 0.4, step: 0.001, group: 环路}
+  ki_i:    {label: 电流环 Ki, value: 800, min: 0, max: 5000, step: 5, group: 环路}
+  slew:    {label: 软启动斜率, value: 2500, min: 100, max: 50000, step: 100, unit: V/s, group: 环路}
+  i_max:   {label: 电感电流限幅, value: 12, min: 1, max: 30, step: 0.5, unit: A, group: 保护}
+  ocp:     {label: 过流保护阈值, value: 10, min: 1, max: 30, step: 0.5, unit: A, group: 保护}
+  ovp:     {label: 过压保护阈值, value: 6.5, min: 1, max: 30, step: 0.1, unit: V, group: 保护}
+  uvp:     {label: 欠压保护阈值, value: 3, min: 0, max: 20, step: 0.1, unit: V, group: 保护}
+
+sensors:
+  vout_meas: {source: vout, noise: 0.002}
+  il_meas:   {source: il, noise: 0.01}
+
+controllers:
+  - {id: v_loop, setpoint: vref, feedback: vout_meas, output: i_ref, kp: kp_v, ki: ki_v,
+     min: 0, max: i_max, slew: slew, period: 1.0e-5}
+  - {id: i_loop, setpoint: i_ref, feedback: il_meas, output: duty_cmd, kp: kp_i, ki: ki_i,
+     min: 0, max: 0.95, period: 1.0e-5}
+
+inputs: {duty: duty_cmd}
+
+protections:
+  - {id: ocp, label: 过流保护, signal: il_meas, op: ">", threshold: ocp, delay: 2.0e-5}
+  - {id: ovp, label: 过压保护, signal: vout_meas, op: ">", threshold: ovp, delay: 2.0e-5}
+  - {id: uvp, label: 欠压保护, signal: vout_meas, op: "<", threshold: uvp, delay: 2.0e-4, blanking: 0.01}
+
+faults:
+  - {id: load_step, label: 负载阶跃 +3 A, type: overload, target: i_load, value: 3,
+     pulse: {period: 4.0e-3, duty: 0.5}, description: 每 4 ms 重复一次加载 / 卸载}
+  - {id: overload, label: 突发过载 +12 A, type: overload, target: i_load, value: 12, duration: 5.0e-3}
+  - {id: output_short, label: 输出短路, type: param_drift, target: r_load, mode: set, value: 0.02}
+  - {id: c_aging, label: 电容老化至 40%, type: param_drift, target: c, value: 0.4, ramp: 5.0e-3}
+  - {id: vin_dip, label: 输入跌落至 60%, type: param_drift, target: vin, value: 0.6, duration: 5.0e-3}
+  - {id: fb_bias, label: 电压采样偏置 -0.3 V, type: sensor_bias, target: vout_meas, value: -0.3}
+  - {id: fb_open, label: 电压采样断线, type: sensor_open, target: vout_meas}
+  - {id: noise, label: 电压采样噪声, type: sensor_noise, target: vout_meas, value: 0.03}
+  - {id: hs_open, label: 上管开路, type: plant_flag, target: high_side_open}
+  - {id: uv_latch, label: 欠压锁存, type: trip, target: uvp}
+  - {id: oc_latch, label: 过流锁存, type: trip, target: ocp}
+  - {id: link_loss, label: 所有协议丢包 50%, type: comm_loss, target: "*", probability: 0.5}
+
+roles: {voltage_set: vref, voltage_limit: ovp, current_limit: ocp, input_voltage: vin, load: i_load,
+        voltage: vout_meas, current: il_meas}
+
+channels:
+  - {signal: vout, label: 输出电压, unit: V, per_div: 2, position: -3}
+  - {signal: il, label: 电感电流, unit: A, per_div: 2, position: -1}
+  - {signal: iout, label: 负载电流, unit: A, per_div: 2, position: -1, visible: false}
+  - {signal: vout_meas, label: 电压采样, unit: V, per_div: 2, position: -3, visible: false}
+  - {signal: duty_cmd, label: 占空比, unit: "", per_div: 0.2, position: -4, visible: false}

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>{{TITLE}}</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f5f5f4; --surface: #ffffff; --ink: #191919; --muted: #666666; --line: #e7e7e7;
+  --red: #dc3c3d; --yellow: #fbb315; --green: #0aac23; --info: #8a8a8a; --focus: #2563c9;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #101010; --surface: #191919; --ink: #efefef; --muted: #9c9c9c; --line: #303030; --focus: #7fb0ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+.meta { color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.notice { border-left: 3px solid var(--muted); padding: 2px 0 2px 12px; margin: 14px 0 20px; color: var(--muted); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.tile { font: inherit; color: inherit; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; cursor: pointer; }
+.tile b { display: block; font-size: 28px; line-height: 1.2; font-weight: 600; }
+.tile[aria-pressed="false"] { opacity: .45; }
+.badge { white-space: nowrap; }
+.badge::before { content: attr(data-icon); display: inline-block; width: 18px; height: 18px; line-height: 18px; margin-right: 6px; border-radius: 4px; text-align: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--info); }
+.badge.red::before { background: var(--red); }
+.badge.yellow::before { background: var(--yellow); color: #0b0b0b; }
+.badge.green::before { background: var(--green); }
+.rule { display: grid; grid-template-columns: 220px 1fr 48px; gap: 12px; align-items: center; margin: 8px 0; }
+.rule > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.bar { display: flex; gap: 2px; height: 14px; }
+.bar i { min-width: 3px; }
+.bar i:last-child { border-radius: 0 4px 4px 0; }
+.bar .red { background: var(--red); } .bar .yellow { background: var(--yellow); }
+.bar .green { background: var(--green); } .bar .info { background: var(--info); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.controls input, .controls select, .controls button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+.controls input { flex: 1 1 260px; }
+.controls button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+td.ref { font-weight: 600; white-space: nowrap; }
+td.message { min-width: 320px; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 6px 0 0; color: var(--muted); }
+dt { max-width: 320px; } dd { margin: 0; color: var(--ink); }
+summary { cursor: pointer; color: var(--muted); }
+ul { margin: 0; padding-left: 20px; }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+[hidden] { display: none !important; }
+@media (max-width: 720px) {
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  .rule { grid-template-columns: 1fr 40px; } .rule .bar { grid-column: 1 / -1; grid-row: 2; }
+}
+@media print { .controls { display: none; } body { background: #fff; } * { print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>{{TITLE}}</h1>
+{{META}}
+<p class="notice">{{NOTICE}}</p>
+</header>
+<section class="tiles" aria-label="按严重等级过滤">{{TILES}}</section>
+<section class="panel"><h2>按规则统计</h2>{{RULES}}</section>
+{{WARNINGS}}
+<section class="panel">
+<h2>检查结果</h2>
+<div class="controls">
+<input id="search" type="search" placeholder="搜索位号、料号、说明；多个关键词用空格分隔" aria-label="关键词搜索">
+<select id="rule" aria-label="按规则过滤"><option value="">全部规则</option>{{RULE_OPTIONS}}</select>
+<button id="reset" type="button">重置</button>
+<span id="count" role="status"></span>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>等级</th><th>位号</th><th>规则</th><th>说明</th></tr></thead>
+<tbody id="rows">{{ROWS}}</tbody>
+</table></div>
+<p id="empty" class="empty" hidden>没有符合条件的结果</p>
+</section>
+</main>
+<script>
+(() => {
+  const rows = [...document.querySelectorAll("#rows tr")];
+  const tiles = [...document.querySelectorAll(".tile")];
+  const search = document.getElementById("search");
+  const rule = document.getElementById("rule");
+  const texts = rows.map(row => row.textContent.toLowerCase());
+  function apply() {
+    const levels = new Set(tiles.filter(t => t.getAttribute("aria-pressed") === "true").map(t => t.dataset.level));
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    rows.forEach((row, index) => {
+      const visible = levels.has(row.dataset.level) && (!rule.value || row.dataset.rule === rule.value)
+        && words.every(word => texts[index].includes(word));
+      row.hidden = !visible;
+      shown += visible;
+    });
+    document.getElementById("count").textContent = `显示 ${shown} / ${rows.length} 条`;
+    document.getElementById("empty").hidden = shown > 0;
+  }
+  tiles.forEach(tile => tile.addEventListener("click", () => {
+    tile.setAttribute("aria-pressed", String(tile.getAttribute("aria-pressed") !== "true"));
+    apply();
+  }));
+  search.addEventListener("input", apply);
+  rule.addEventListener("change", apply);
+  document.getElementById("reset").addEventListener("click", () => {
+    tiles.forEach(tile => tile.setAttribute("aria-pressed", "true"));
+    search.value = "";
+    rule.value = "";
+    apply();
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

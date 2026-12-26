@@ -1,0 +1,34 @@
+# C 对象插件示例：用 --presets examples/c_plugin 启动，加载时自动调用 gcc 编译到系统临时目录。
+title: C 插件示例 · 一阶热对象
+description: 由 thermal.c 编译出的共享库对象，PID 控温。
+
+plant: {type: c_shared, options: {source: thermal.c}}
+sim: {dt: 1.0e-2, time_scale: 10, sample_every: 2, seed: 1}
+
+params:
+  t_ref: {label: 温度设定, value: 60, min: 20, max: 120, step: 0.5, unit: ℃, group: 设定}
+  r_th:  {label: 热阻, value: 2, min: 0.1, max: 20, unit: K/W, log: true, group: 对象}
+  c_th:  {label: 热容, value: 20, min: 1, max: 500, unit: J/K, log: true, group: 对象}
+  t_amb: {label: 环境温度, value: 25, min: -20, max: 60, step: 1, unit: ℃, group: 对象}
+  p_max: {label: 最大加热功率, value: 50, min: 1, max: 500, step: 1, unit: W, group: 对象}
+  kp:    {label: Kp, value: 0.05, min: 0, max: 1, step: 0.001, group: 环路}
+  ki:    {label: Ki, value: 0.003, min: 0, max: 0.1, step: 0.0001, group: 环路}
+
+sensors:
+  temp_meas: {source: temp, noise: 0.02}
+
+controllers:
+  - {id: heat, setpoint: t_ref, feedback: temp_meas, output: duty_cmd, kp: kp, ki: ki, min: 0, max: 1, period: 0.1}
+
+inputs: {power: duty_cmd}
+
+protections:
+  - {id: otp, label: 过温保护, signal: temp_meas, op: ">", threshold: 100, delay: 0.5}
+
+faults:
+  - {id: heater_open, label: 加热器开路, type: plant_flag, target: heater_open}
+  - {id: ntc_open, label: 测温断线, type: sensor_open, target: temp_meas}
+
+channels:
+  - {signal: temp, label: 温度, unit: ℃, per_div: 20, position: -3}
+  - {signal: heat, label: 加热功率, unit: W, per_div: 10, position: -3}

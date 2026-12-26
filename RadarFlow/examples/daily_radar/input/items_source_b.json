@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "radar",
+  "topic": "template-daily-radar",
+  "agent": "collector-source-b",
+  "data_kind": "mock",
+  "records": [
+    {"source": "source-b", "title": "示例框架 2.0 正式发布！", "url": "https://source-b.example/blog/framework-2",
+     "published_at": "2026-01-09", "summary": "与来源 A 标题几乎相同，应被本批去重。"},
+    {"source": "source-b", "title": "示例大会开始报名", "url": "https://source-b.example/blog/conference",
+     "published_at": "", "summary": ""},
+    {"source": "source-b", "title": "传闻：示例平台即将上线", "url": "https://source-b.example/blog/rumor",
+     "published_at": "2026-01-10", "summary": "审核否决，应被过滤。"},
+    {"source": "source-b", "title": "一篇无关随笔", "url": "https://source-b.example/blog/essay",
+     "published_at": "2026-01-10", "summary": "没有命中任何关键词。"},
+    {"source": "source-b", "title": "没有链接的发布消息", "url": "", "published_at": "2026-01-10", "summary": "缺少原文链接。"}
+  ]
+}

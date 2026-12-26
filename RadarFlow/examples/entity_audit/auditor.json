@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "kind": "audit",
+  "topic": "template-entity-audit",
+  "agent": "auditor-1",
+  "data_kind": "mock",
+  "records": [
+    {"entity": "entity-a", "field": "official_url", "value": "https://www.entity-a.example/", "verdict": "confirmed", "reason": "两处来源一致"},
+    {"entity": "entity-a", "field": "opens_on", "value": "2026-03-01", "verdict": "confirmed", "reason": "官方日程页写明"},
+    {"entity": "entity-a", "field": "threshold", "value": "需提交一份设计说明", "verdict": "confirmed", "reason": "与规则页原文一致"},
+    {"entity": "entity-a", "field": "core_metric", "value": "1200 人", "verdict": "confirmed", "reason": "两处数值接近"},
+
+    {"entity": "entity-b", "field": "official_url", "value": "https://entity-b.example/", "verdict": "confirmed", "reason": "首页可确认"},
+    {"entity": "entity-b", "field": "opens_on", "value": "2026-04-15", "verdict": "confirmed", "reason": "官方通知为准"},
+    {"entity": "entity-b", "field": "opens_on", "value": "2026-04-05", "verdict": "rejected", "reason": "目录页日期与官方通知不符"},
+    {"entity": "entity-b", "field": "threshold", "value": "至少 2 人组队", "verdict": "uncertain", "reason": "两处说法相反，官方未澄清"},
+    {"entity": "entity-c", "field": "official_url", "value": "https://entity-c-mirror.example", "verdict": "rejected", "reason": "这是镜像站，不是官网"}
+  ]
+}

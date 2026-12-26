@@ -1,0 +1,31 @@
+{
+  "schema": "loopplay/1",
+  "name": "同步 Buck · Type III",
+  "description": "通用 12 V→3.3 V 电压模示例，双零点补偿 LC 双极点。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "buck",
+    "params": {
+      "Vin": 12,
+      "Vout": 3.3,
+      "Iout": 5,
+      "L": 4.7e-06,
+      "Co": 0.00015,
+      "rL": 0.012,
+      "rC": 0.004,
+      "fsw": 500000.0,
+      "Vm": 1
+    }
+  },
+  "compensator": {
+    "type": "type3",
+    "form": "pz",
+    "params": {
+      "fi": 1200,
+      "fz1": 4000,
+      "fz2": 6000,
+      "fp1": 250000.0,
+      "fp2": 250000.0
+    }
+  }
+}

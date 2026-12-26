@@ -1,0 +1,35 @@
+{
+  "schema": "loopplay/1",
+  "name": "隔离反激 · 光耦极点",
+  "description": "CCM 反激，含 RHPZ 与 10 kHz 光耦极点。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "flyback",
+    "params": {
+      "Vin": 48,
+      "Vout": 12,
+      "Iout": 4,
+      "n": 3,
+      "L": 0.00012,
+      "Co": 0.001,
+      "rL": 0.08,
+      "rC": 0.02,
+      "fsw": 120000.0,
+      "Vm": 1,
+      "opto": true,
+      "fOpto": 10000.0,
+      "optoGain": 1
+    }
+  },
+  "compensator": {
+    "type": "type3",
+    "form": "pz",
+    "params": {
+      "fi": 20,
+      "fz1": 300,
+      "fz2": 500,
+      "fp1": 60000.0,
+      "fp2": 40000.0
+    }
+  }
+}

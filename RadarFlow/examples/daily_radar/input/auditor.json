@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "kind": "audit",
+  "topic": "template-daily-radar",
+  "agent": "auditor-1",
+  "data_kind": "mock",
+  "records": [
+    {"url": "https://source-a.example/news/framework-2", "verdict": "confirmed", "reason": "要点与原文一致"},
+    {"url": "https://source-a.example/news/security-fix", "verdict": "confirmed", "reason": "要点与原文一致"},
+    {"url": "https://source-b.example/blog/rumor", "verdict": "rejected", "reason": "原文没有给出依据"}
+  ]
+}

@@ -1,0 +1,45 @@
+# SCPI 命令映射。大写部分为短写，[] 为可省略节点；字段说明见 docs/CONFIG.md。
+# "@xxx" 引用预设 roles 中的角色，因此同一份映射适用于所有预设。
+identity: "VirtualPlant,{preset},SIMULATED,{version}"
+
+heartbeat:
+  enabled: true
+  timeout: 3        # 墙钟秒；SCPI 开启输出后超时未收到任何命令即安全关断
+
+commands:
+  # IEEE 488.2 通用命令
+  - {header: "*IDN", action: identify}
+  - {header: "*RST", action: reset}
+  - {header: "*CLS", action: clear_status}
+  - {header: "*OPC", action: complete}
+  - {header: "SYSTem:ERRor[:NEXT]", action: error}
+
+  # 设定与查询
+  - {header: "[SOURce]:VOLTage[:LEVel][:IMMediate][:AMPLitude]", param: "@voltage_set"}
+  - {header: "[SOURce]:VOLTage:PROTection[:LEVel]", param: "@voltage_limit"}
+  - {header: "[SOURce]:CURRent:PROTection[:LEVel]", param: "@current_limit"}
+  - {header: "[SOURce]:SPEed[:LEVel]", param: "@speed_set"}
+  - {header: "INPut:VOLTage", param: "@input_voltage"}
+  - {header: "LOAD:CURRent", param: "@load"}
+
+  # 测量
+  - {header: "MEASure[:SCALar]:VOLTage[:DC]", signal: "@voltage"}
+  - {header: "MEASure[:SCALar]:CURRent[:DC]", signal: "@current"}
+  - {header: "MEASure[:SCALar]:SPEed", signal: "@speed"}
+
+  # 输出与保护
+  - {header: "OUTPut[:STATe]", action: output}
+  - {header: "OUTPut:PROTection:TRIPped", action: protection, access: r}
+  - {header: "OUTPut:PROTection:CLEar", action: protection, access: w}
+
+  # 任意参数、预设与故障
+  - {header: "PARameter", action: param}
+  - {header: "SYSTem:PRESet", action: preset}
+  - {header: "FAULt:INJect", action: fault_inject}
+  - {header: "FAULt:CLEar", action: fault_clear}
+  - {header: "FAULt:ACTive", action: fault_active}
+
+  # 心跳
+  - {header: "SYSTem:HEARtbeat", action: heartbeat}
+  - {header: "SYSTem:HEARtbeat:TIMeout", action: heartbeat_timeout}
+  - {header: "SYSTem:HEARtbeat:STATe", action: heartbeat_enable}

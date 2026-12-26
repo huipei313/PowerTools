@@ -1,0 +1,46 @@
+# 虚拟示例：参数、读数与图片均为虚构，不对应任何真实硬件。
+project:
+  id: demo-buck
+  name: 虚拟降压模块示例
+  description: 虚构的 5 V / 3 A 降压模块，仅用于演示 BenchLog 的完整流程。
+  mock_demo: true          # 该计划只接受 source_type: mock_demo 的记录
+
+fields:
+  - {key: Vin, label: 输入电压, unit: V, required: true, range: [10, 26], compare: false}   # 设定量，不与基准比较
+  - {key: Iin, label: 输入电流, unit: A, required: true, range: [0, 2]}
+  - {key: Vout, label: 输出电压, unit: V, required: true, range: [4.9, 5.1]}
+  - {key: Iout, label: 输出电流, unit: A, required: true, range: [0, 3.3], compare: false}
+  - {key: Vpp, label: 输出纹波峰峰值, unit: mV, range: [0, 40], hint: 20 MHz 带宽限制}
+  - {key: dT, label: 温升, unit: °C, range: [0, 40], hint: 相对环境温度}
+  - {key: t_dead, label: 死区时间, unit: ns, range: [20, 80]}
+  - {key: probe, label: 探头接地方式, type: choice, choices: [接地弹簧, 长地线]}
+
+derived:
+  - {key: efficiency, label: 效率, unit: "%", formula: "(Vout * Iout) / (Vin * Iin) * 100", range: [80, 100]}
+  - {key: loss, label: 损耗, unit: W, formula: "Vin * Iin - Vout * Iout", range: [0, null]}
+  - {key: ripple_pct, label: 纹波占比, unit: "%", formula: "Vpp / 1000 / Vout * 100", range: [0, 1]}
+
+conditions:
+  - {id: vin12-io0p5, label: 12 V / 0.5 A, params: {Vin_set: 12, Io_set: 0.5}}
+  - {id: vin12-io1p5, label: 12 V / 1.5 A, params: {Vin_set: 12, Io_set: 1.5}}
+  - {id: vin12-io3p0, label: 12 V / 3.0 A, params: {Vin_set: 12, Io_set: 3.0}}
+  - {id: vin24-io0p5, label: 24 V / 0.5 A, params: {Vin_set: 24, Io_set: 0.5}}
+  - {id: vin24-io1p5, label: 24 V / 1.5 A, params: {Vin_set: 24, Io_set: 1.5}}
+  - {id: vin24-io3p0, label: 24 V / 3.0 A, params: {Vin_set: 24, Io_set: 3.0}}
+
+baselines:
+  - id: theory
+    label: 简化损耗模型
+    source_type: calculation
+    path: baseline/theory.csv
+    key: [Vin_set, Io_set]       # 按工况设定值对齐
+    note: 由 make_mock_inputs.py 中的公式按虚构参数算出
+  - id: sim
+    label: 虚构仿真曲线
+    source_type: mock_demo       # 没有实际运行仿真，因此不能标为 simulation
+    path: baseline/sim_mock.csv
+    key: [condition]             # 按工况 id 对齐
+    columns: {efficiency: eff, Vpp: ripple}
+    note: 虚构数值，并非仿真器输出
+
+tags: [常温, 首次上电, 复测, 异常]

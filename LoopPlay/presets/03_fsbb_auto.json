@@ -1,0 +1,33 @@
+{
+  "schema": "loopplay/1",
+  "name": "四开关 Buck-Boost · 自动模式",
+  "description": "改变 Vin 可观察 Buck / 过渡 / Boost 三种模式切换。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "fsbb",
+    "params": {
+      "mode": "auto",
+      "band": 0.1,
+      "Vin": 24,
+      "Vout": 12,
+      "Iout": 4,
+      "L": 1e-05,
+      "Co": 0.00022,
+      "rL": 0.015,
+      "rC": 0.005,
+      "fsw": 300000.0,
+      "Vm": 1
+    }
+  },
+  "compensator": {
+    "type": "type3",
+    "form": "pz",
+    "params": {
+      "fi": 150,
+      "fz1": 1500,
+      "fz2": 2500,
+      "fp1": 150000.0,
+      "fp2": 120000.0
+    }
+  }
+}

@@ -1,0 +1,28 @@
+# BOMGuard 电源轨与器件应力示例（虚构数据，用于演示 R3 降额核查的理论计算）
+#
+# 单位固定：电压 V，电流 A，只写数字。名称不区分大小写。
+# 名称若会被 YAML 当成数字或布尔值（例如 12、ON、NO），请加引号。
+version: 1
+
+# 按 0V 处理的网络
+ground_nets: [GND, AGND, PGND]
+
+# 按网络声明。需要输入文件带网络信息：.epro2，或含网络列的 BOM。
+#   voltage_max / voltage_min  最高/最低电压，未写的一端按 0V 计（覆盖掉电状态）
+#   current_max                该网络承载的最大电流，用于保险丝
+nets:
+  VIN_24V: { voltage_max: 26.4, current_max: 1.5 }
+  VIN_FUSED: { voltage_max: 26.4, current_max: 1.5 }
+  "+5V": { voltage_max: 5.25, current_max: 2.0 }
+  "+3V3": { voltage_max: 3.47, current_max: 0.8 }
+  "-12V": { voltage_min: -12.6 }
+
+# 按位号声明，优先于网络推算。普通 CSV BOM 没有网络信息时用这里。
+#   voltage_max / current_max      器件两端最大工作电压 / 流过的最大电流
+#   rated_voltage / rated_current  手工指定额定值，优先于从 BOM 中解析的值
+components:
+  C1: { voltage_max: 26.4 }
+  C2: { voltage_max: 5.25 }
+  C3: { voltage_max: 3.47 }
+  F1: { current_max: 1.5, voltage_max: 26.4 }
+  D1: { voltage_max: 26.4, rated_voltage: 40 }

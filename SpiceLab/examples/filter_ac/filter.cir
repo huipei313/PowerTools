@@ -1,0 +1,19 @@
+* Generic 2nd-order Sallen-Key low-pass (behavioral op-amp with finite GBW)
+.param R1=10k R2=10k C1=22n C2=10n
+.param GBW=1Meg A0=100k gm=1m
+V1 in 0 AC 1
+R1 in a {R1} tc=100u
+R2 a p {R2} tc=100u
+C1 a out {C1}
+C2 p 0 {C2}
+* op-amp: single-pole gain stage + output resistance
+G1 0 x p out {gm}
+Rp x 0 {A0/gm}
+Cp x 0 {gm/(2*pi*GBW)}
+E1 y 0 x 0 1
+Ro y out 50
+.ac dec 100 10 1Meg
+.meas AC f3db WHEN mag(V(out))=0.70711 FALL=1
+.meas AC peak MAX mag(V(out))
+.meas AC stop FIND mag(V(out)) AT 10k
+.end

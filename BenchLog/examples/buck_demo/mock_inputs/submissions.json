@@ -1,0 +1,185 @@
+{
+  "records": [
+    {
+      "condition": "vin12-io0p5",
+      "source_type": "mock_demo",
+      "test_date": "2026-01-15",
+      "readings": {
+        "Vin": 12,
+        "Iin": 0.2237,
+        "Vout": 5.008,
+        "Iout": 0.5,
+        "Vpp": 16.3,
+        "dT": 4.5,
+        "t_dead": 40,
+        "probe": "接地弹簧"
+      },
+      "tags": [
+        "常温"
+      ],
+      "notes": "",
+      "images": [
+        {
+          "path": "scope_vin12-io0p5_1.png",
+          "kind": "scope"
+        }
+      ]
+    },
+    {
+      "condition": "vin12-io1p5",
+      "source_type": "mock_demo",
+      "test_date": "2026-01-15",
+      "readings": {
+        "Vin": 12,
+        "Iin": 0.6555,
+        "Vout": 4.985,
+        "Iout": 1.5,
+        "Vpp": 16.9,
+        "dT": 9.7,
+        "t_dead": 40,
+        "probe": "接地弹簧"
+      },
+      "tags": [
+        "常温"
+      ],
+      "notes": "",
+      "images": [
+        {
+          "path": "scope_vin12-io1p5_1.png",
+          "kind": "scope"
+        }
+      ]
+    },
+    {
+      "condition": "vin12-io3p0",
+      "source_type": "mock_demo",
+      "test_date": "2026-01-15",
+      "readings": {
+        "Vin": 12,
+        "Iin": 1.3225,
+        "Vout": 5.002,
+        "Iout": 3.0,
+        "Vpp": 16.4,
+        "dT": 21.6,
+        "t_dead": 40,
+        "probe": "接地弹簧"
+      },
+      "tags": [
+        "常温"
+      ],
+      "notes": "",
+      "images": [
+        {
+          "path": "scope_vin12-io3p0_1.png",
+          "kind": "scope"
+        }
+      ]
+    },
+    {
+      "condition": "vin24-io0p5",
+      "source_type": "mock_demo",
+      "test_date": "2026-01-15",
+      "readings": {
+        "Vin": 24,
+        "Iin": 0.1122,
+        "Vout": 4.986,
+        "Iout": 0.5,
+        "Vpp": 23.4,
+        "dT": 5.0,
+        "t_dead": 40,
+        "probe": "接地弹簧"
+      },
+      "tags": [
+        "常温"
+      ],
+      "notes": "",
+      "images": [
+        {
+          "path": "scope_vin24-io0p5_1.png",
+          "kind": "scope"
+        }
+      ]
+    },
+    {
+      "condition": "vin24-io1p5",
+      "source_type": "mock_demo",
+      "test_date": "2026-01-15",
+      "readings": {
+        "Vin": 24,
+        "Iin": 0.3301,
+        "Vout": 4.997,
+        "Iout": 1.5,
+        "Vpp": 23.4,
+        "dT": 10.7,
+        "t_dead": 40,
+        "probe": "接地弹簧"
+      },
+      "tags": [
+        "常温"
+      ],
+      "notes": "",
+      "images": [
+        {
+          "path": "scope_vin24-io1p5_1.png",
+          "kind": "scope"
+        }
+      ]
+    },
+    {
+      "condition": "vin24-io3p0",
+      "source_type": "mock_demo",
+      "test_date": "2026-01-15",
+      "readings": {
+        "Vin": 24,
+        "Iin": 0.6857,
+        "Vout": 4.983,
+        "Iout": 3.0,
+        "Vpp": 81.8,
+        "dT": 37.7,
+        "t_dead": 40,
+        "probe": "长地线"
+      },
+      "tags": [
+        "常温",
+        "异常"
+      ],
+      "notes": "虚构案例：开关沿附近有明显振铃，温升也偏高。",
+      "images": [
+        {
+          "path": "scope_vin24-io3p0_1.png",
+          "kind": "scope"
+        },
+        {
+          "path": "thermal_mock.png",
+          "kind": "photo"
+        }
+      ]
+    },
+    {
+      "condition": "vin24-io3p0",
+      "source_type": "mock_demo",
+      "test_date": "2026-01-15",
+      "readings": {
+        "Vin": 24,
+        "Iin": 0.6888,
+        "Vout": 5.008,
+        "Iout": 3.0,
+        "Vpp": 32.8,
+        "dT": 37.7,
+        "t_dead": 40,
+        "probe": "接地弹簧"
+      },
+      "tags": [
+        "常温",
+        "复测"
+      ],
+      "notes": "虚构案例：换用接地弹簧后振铃减小，温升仍偏高。",
+      "images": [
+        {
+          "path": "scope_vin24-io3p0_2.png",
+          "kind": "scope"
+        }
+      ]
+    }
+  ]
+}

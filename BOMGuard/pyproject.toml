@@ -4,11 +4,10 @@ version = "0.1.0"
 description = "General-purpose hardware BOM and schematic lint tool with diff auditing"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["pyyaml>=6.0", "openpyxl>=3.1"]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest>=8"]
-excel = ["openpyxl>=3.1"]
 
 [project.scripts]
 bomguard = "bomguard.cli:main"
@@ -19,3 +18,13 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+bomguard = ["default_rules.yaml", "report_template.html"]
+
+[tool.uv]
+cache-dir = ".uv-cache"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--basetemp=.pytest_tmp"

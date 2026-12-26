@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "kind": "collect",
+  "topic": "template-entity-audit",
+  "agent": "collector-1",
+  "data_kind": "mock",
+  "records": [
+    {"entity": "entity-a", "field": "official_url", "value": "https://www.entity-a.example/",
+     "sources": [{"url": "https://www.entity-a.example/about", "title": "关于我们（合成）", "quote": "官方网站：entity-a.example", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-a", "field": "opens_on", "value": "2026-03-01",
+     "sources": [{"url": "https://www.entity-a.example/schedule", "title": "日程（合成）", "quote": "2026 年 3 月 1 日开放", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-a", "field": "threshold", "value": "需提交一份设计说明",
+     "sources": [{"url": "https://www.entity-a.example/rules", "title": "规则（合成）", "quote": "需提交一份设计说明", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-a", "field": "core_metric", "value": "1,200 人",
+     "sources": [{"url": "https://www.entity-a.example/stats", "title": "数据（合成）", "quote": "累计 1,200 人", "accessed_at": "2026-01-10"}]},
+
+    {"entity": "entity-b", "field": "official_url", "value": "https://entity-b.example",
+     "sources": [{"url": "https://entity-b.example/", "title": "首页（合成）", "quote": "欢迎访问实体 B 官网", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-b", "field": "opens_on", "value": "2026-04-15",
+     "sources": [{"url": "https://entity-b.example/news/1", "title": "通知（合成）", "quote": "4 月 15 日开放", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-b", "field": "threshold", "value": "至少 2 人组队",
+     "sources": [{"url": "https://entity-b.example/faq", "title": "常见问题（合成）", "quote": "至少 2 人组队", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-b", "field": "core_metric", "value": "300 人", "sources": [], "note": "凭印象填写，没有找到出处"},
+
+    {"entity": "entity-c", "field": "official_url", "value": "https://entity-c-mirror.example",
+     "sources": [{"url": "https://entity-c-mirror.example/", "title": "镜像站（合成）", "quote": "实体 C 资料镜像", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-c", "field": "opens_on", "value": null, "sources": []}
+  ]
+}

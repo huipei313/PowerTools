@@ -1,0 +1,58 @@
+# 通用有刷直流电机转速 PID 示例。
+title: 通用直流电机转速 PID
+description: 电枢 + 惯量二阶对象，1 kHz 离散 PID 转速环。实时倍率 1:1。
+
+plant: {type: dc_motor}
+sim: {dt: 1.0e-4, time_scale: 1, sample_every: 5, seed: 1}
+
+params:
+  speed_ref: {label: 转速设定, value: 1500, min: -4000, max: 4000, step: 10, unit: rpm, group: 设定}
+  t_load:    {label: 负载转矩, value: 0.02, min: 0, max: 0.6, step: 0.005, unit: N·m, group: 工况}
+  vbus:      {label: 母线电压, value: 24, min: 6, max: 60, step: 0.5, unit: V, group: 工况}
+  ra:        {label: 电枢电阻, value: 0.5, min: 0.05, max: 10, unit: Ω, log: true, group: 电机}
+  la:        {label: 电枢电感, value: 0.5e-3, min: 0.05e-3, max: 20.0e-3, unit: H, log: true, group: 电机}
+  ke:        {label: 反电势 / 转矩常数, value: 0.05, min: 0.005, max: 0.5, unit: V·s/rad, log: true, group: 电机}
+  j:         {label: 转动惯量, value: 1.0e-4, min: 1.0e-5, max: 1.0e-2, unit: kg·m², log: true, group: 电机}
+  b:         {label: 粘滞摩擦, value: 5.0e-5, min: 1.0e-6, max: 1.0e-2, unit: N·m·s, log: true, group: 电机}
+  kp:        {label: Kp, value: 0.02, min: 0, max: 0.2, step: 0.001, unit: V/rpm, group: 环路}
+  ki:        {label: Ki, value: 0.8, min: 0, max: 10, step: 0.01, group: 环路}
+  kd:        {label: Kd, value: 0, min: 0, max: 0.001, step: 0.00001, group: 环路}
+  slew:      {label: 设定值斜率, value: 20000, min: 100, max: 1000000, unit: rpm/s, log: true, group: 环路}
+  ocp:       {label: 过流保护阈值, value: 20, min: 1, max: 60, step: 0.5, unit: A, group: 保护}
+
+sensors:
+  speed_meas: {source: speed_rpm, noise: 1}
+  ia_meas:    {source: ia, noise: 0.02}
+
+controllers:
+  - {id: speed_loop, setpoint: speed_ref, feedback: speed_meas, output: v_cmd, kp: kp, ki: ki, kd: kd,
+     tf: 2.0e-3, min: -24, max: 24, slew: slew, period: 1.0e-3}
+
+inputs: {v_cmd: v_cmd}
+
+protections:
+  - {id: ocp, label: 过流保护, signal: ia_meas, op: ">", threshold: ocp, delay: 5.0e-3}
+  - {id: stall, label: 堵转保护, signal: ia_meas, op: ">", threshold: 12, delay: 0.3}
+
+faults:
+  - {id: load_step, label: 负载转矩阶跃, type: overload, target: t_load, value: 0.15,
+     pulse: {period: 1, duty: 0.5}}
+  - {id: rotor_lock, label: 转子堵转, type: plant_flag, target: rotor_locked}
+  - {id: ra_drift, label: 绕组升温电阻 +60%, type: param_drift, target: ra, value: 1.6, ramp: 3}
+  - {id: vbus_dip, label: 母线跌落至 30%, type: param_drift, target: vbus, value: 0.3, duration: 0.5}
+  - {id: enc_bias, label: 测速比例 -15%, type: sensor_bias, target: speed_meas, gain: 0.85}
+  - {id: enc_open, label: 测速断线, type: sensor_open, target: speed_meas}
+  - {id: enc_stuck, label: 测速卡死, type: sensor_stuck, target: speed_meas}
+  - {id: enc_noise, label: 测速噪声, type: sensor_noise, target: speed_meas, value: 60}
+  - {id: oc_latch, label: 过流锁存, type: trip, target: ocp}
+  - {id: vofa_loss, label: VOFA+ 推流丢包 30%, type: comm_loss, target: "vofa_*", probability: 0.3}
+
+roles: {speed_set: speed_ref, speed: speed_meas, current: ia_meas, voltage: va, current_limit: ocp,
+        input_voltage: vbus, load: t_load}
+
+channels:
+  - {signal: speed_rpm, label: 转速, unit: rpm, per_div: 500, position: -3}
+  - {signal: speed_loop_sp, label: 转速给定, unit: rpm, per_div: 500, position: -3}
+  - {signal: ia, label: 电枢电流, unit: A, per_div: 5, position: -1}
+  - {signal: va, label: 电枢电压, unit: V, per_div: 10, position: -3, visible: false}
+  - {signal: speed_meas, label: 测速反馈, unit: rpm, per_div: 500, position: -3, visible: false}

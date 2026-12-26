@@ -1,0 +1,130 @@
+# 教学模拟病例：全部读数为按电路关系推算的合成数据，不是硬件实测。
+schema: 1
+id: case-02
+title: 量程走到七成就“封顶”的采样板
+domain: 模拟采样
+difficulty: 2
+synthetic: true
+budget: 7
+
+symptom: |
+  传感器输出 0.5 ~ 4.5 V，经一级缓冲后送入 ADC。
+  低量程时读数很准，但只要输入超过约 3.6 V，ADC 读数就停住不动，继续加大输入也没有变化。
+
+facts:
+  - 万用表读数是在传感器静态输出 4.20 V 时取得的。
+  - 示波器测量时，传感器端改为 100 Hz、0.5 ~ 4.5 V 的正弦扫描。
+  - ADC 参考电压为 5.0 V，输入范围 0 ~ 5 V。
+  - 板子通过 USB 线与电脑共地，GND 等于大地。
+
+topology:
+  size: [960, 500]
+  nodes:
+    - {id: VCC, label: VCC 5V, at: [560, 60], path: [[420, 200], [420, 60], [890, 60], [890, 160]]}
+    - {id: GND, at: [240, 440], path: [[100, 440], [890, 440]], ground: cold}
+    - {id: SENS, at: [100, 280], path: [[100, 310], [100, 260], [160, 260]]}
+    - {id: INP, label: IN+, at: [300, 260], path: [[240, 260], [370, 260]]}
+    - {id: INN, label: IN-, at: [340, 180], path: [[370, 220], [340, 220], [340, 150], [490, 150]]}
+    - {id: OUT, at: [530, 240], path: [[470, 240], [600, 240]]}
+    - {id: ADC, at: [715, 240], path: [[680, 240], [755, 240]]}
+  components:
+    - {id: S1, kind: source, at: [100, 350], rot: 90, value: 传感器, info: 有源传感器，输出 0.5 ~ 4.5 V，输出阻抗约 50 Ω, pins: {p: SENS, n: GND}}
+    - {id: R1, kind: resistor, at: [200, 260], value: 1k, info: 输入限流电阻, pins: {a: SENS, b: INP}}
+    - {id: U1, kind: opamp, at: [420, 240], value: 通用运放, info: 单电源 5 V 供电，输出轨到轨；手册给出的输入共模范围是 0 V 到 V+ 减 1.4 V, pins: {inp: INP, inn: INN, out: OUT, vp: VCC, vn: GND}}
+    - {id: R3, kind: resistor, at: [530, 150], value: 1k, info: 反馈电阻，构成单位增益缓冲, pins: {a: INN, b: OUT}}
+    - {id: R2, kind: resistor, at: [640, 240], value: 100R, info: 输出隔离电阻, pins: {a: OUT, b: ADC}}
+    - {id: C1, kind: capacitor, at: [710, 340], rot: 90, value: 10n, info: ADC 采样储能电容, pins: {a: ADC, b: GND}}
+    - {id: U2, kind: ic, at: [810, 240], size: [80, 70], value: ADC, info: 12 位，参考电压 5.0 V, sides: {left: [IN], bottom: [G]}, pins: {IN: ADC, G: GND}}
+    - {id: V2, kind: source, at: [890, 200], rot: 90, value: 5V, info: 板载 5 V 电源, pins: {p: VCC, n: GND}}
+
+instruments:
+  dmm:
+    dcv:
+      - ref: GND
+        values: {VCC: 5.00, SENS: 4.20, INP: 4.20, INN: 3.60, OUT: 3.60, ADC: 3.60}
+    ohm:
+      - {a: SENS, b: INP, ohms: 1000}
+      - {a: OUT, b: INN, ohms: 1000}
+      - {a: OUT, b: ADC, ohms: 100}
+      - {a: ADC, b: GND, ohms: null}
+      - {a: OUT, b: GND, ohms: null}
+      - {a: INP, b: INN, ohms: null}
+      - {a: INP, b: GND, ohms: 1050}
+      - {a: SENS, b: GND, ohms: 50}
+      - {a: VCC, b: GND, ohms: 12000}
+      - {a: VCC, b: OUT, ohms: null}
+  scope:
+    probes: [long_clip, spring]
+    waves:
+      - {node: SENS, ground: GND, window: 0.03, wave: {type: sine, offset: 2.5, amp: 2.0, freq: 100, noise: 0.01}}
+      - {node: INP, ground: GND, window: 0.03, wave: {type: sine, offset: 2.5, amp: 2.0, freq: 100, noise: 0.01}}
+      - {node: INN, ground: GND, window: 0.03, wave: {type: sine, offset: 2.5, amp: 2.0, freq: 100, clip_high: 3.6, noise: 0.01}}
+      - {node: OUT, ground: GND, window: 0.03, wave: {type: sine, offset: 2.5, amp: 2.0, freq: 100, clip_high: 3.6, noise: 0.01}}
+      - {node: ADC, ground: GND, window: 0.03, wave: {type: sine, offset: 2.5, amp: 2.0, freq: 100, clip_high: 3.6, noise: 0.008}}
+      - {node: VCC, ground: GND, window: 0.03, wave: {type: ripple, level: 5.0, pp: 0.01, freq: 1000, noise: 0.004}}
+  thermal:
+    ambient: 25
+    spots:
+      - {component: U1, temp: 27}
+      - {component: U2, temp: 28}
+      - {component: V2, temp: 30}
+  psu:
+    node: VCC
+    voltage: 5
+    limits:
+      - {amps: 0.02, volts: 5.0, current: 0.004, mode: CV, observe: 工作电流 4 mA，没有进入限流，读数封顶现象不变。}
+      - {amps: 0.1, volts: 5.0, current: 0.004, mode: CV, observe: 与 20 mA 档相同，供电余量充足。}
+      - {amps: 0.5, volts: 5.0, current: 0.004, mode: CV, observe: 现象不变。}
+
+hazards:
+  - id: vcc-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [VCC]}
+    effect: trip
+    steps: 1
+    score: 12
+    title: USB 口掉电，电脑弹出“端口电涌”
+    message: 板子与电脑共地，示波器地线也是大地。把地线夹夹到 VCC 上，就把 5 V 直接短到了地。
+  - id: signal-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [SENS, OUT, INP, INN, ADC]}
+    effect: alarm
+    steps: 1
+    score: 6
+    title: 信号被探头地线拉死
+    message: 地线夹不是第二支测量笔，它就是大地。夹到信号上会把信号短接到地，运放输出级被迫限流。
+
+options:
+  causes:
+    - {id: out-swing, text: 运放输出级摆幅不足，带上后级负载后输出高电平升不上去}
+    - {id: cm-range, text: 输入电压超出运放的输入共模范围，同相端与反相端不再相等}
+    - {id: cap-osc, text: 运放直接驱动容性负载产生自激，平均值被钳在固定电平}
+    - {id: gain-error, text: 反馈电阻 R3 阻值装错，闭环增益低于设计值}
+    - {id: sensor-limit, text: 传感器带载能力不足，高量程时输出电压被负载拉低}
+  fixes:
+    - {id: rrio, text: 换用输入与输出都是轨到轨的同封装运放}
+    - {id: scale-input, text: 在 IN+ 之前先分压，把最大输入降到 3.5 V 以下并重新标定}
+    - {id: bigger-r2, text: 把 R2 从 100 Ω 增大到 1 kΩ}
+    - {id: change-r3, text: 把 R3 换成 10 kΩ 提高增益}
+    - {id: swap-sensor, text: 更换输出阻抗更低的传感器}
+
+scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
+
+answer:
+  cause: cm-range
+  fixes: [rrio, scale-input]
+  evidence:
+    - {instrument: dmm, mode: dcv, node: INP, ref: INN, why: 正常负反馈下两个输入端应当相等，这里却差了 0.60 V，说明输入级已经失去控制。}
+    - {instrument: scope, node: OUT, ref: GND, why: 波形在 3.6 V 处被干净地削平，没有高频自激，低于 3.6 V 的部分增益也完全正确。}
+    - {instrument: dmm, mode: dcv, node: VCC, ref: GND, why: 供电是准确的 5.00 V。减去 1.4 V 正好等于 3.6 V 的封顶点，与手册的共模上限吻合。}
+  why_not:
+    out-swing: 手册标明输出轨到轨，后级又只有 10 nF 电容与高阻 ADC，几乎没有直流负载。输出离 5 V 还有 1.4 V 余量。
+    cap-osc: 示波器上削顶处很干净，没有叠加高频振荡；R2 也已经隔离了容性负载。
+    gain-error: 单位增益缓冲的增益与 R3 无关，而且 3.6 V 以下读数准确。增益错误会让全量程按比例偏差。
+    sensor-limit: SENS 与 IN+ 都准确到达 4.20 V，信号在进入运放之前没有损失。
+  mechanism: |
+    运放的输入差分对需要一定的电压余量才能工作。这颗运放的共模上限是 V+ − 1.4 V，在 5 V 供电下就是 3.6 V。
+    单位增益缓冲的两个输入端都跟着信号走，所以共模电压就等于信号电压。信号超过 3.6 V 后，输入级尾电流源退出饱和区，环路失去增益，输出停在 3.6 V。
+    “输出轨到轨”只描述输出级。缓冲器对输入共模的要求最苛刻，反相放大器则几乎没有这个问题，因为它的共模电压是固定的。
+  lessons:
+    - 怀疑运放时，先量 V(IN+) − V(IN−)。它明显不为零，就说明运放没有工作在线性区。
+    - 选型时要分开看 RRO（输出轨到轨）与 RRI（输入轨到轨）。
+    - 封顶值与电源电压相差一个固定压差，通常是摆幅或共模限制的特征。

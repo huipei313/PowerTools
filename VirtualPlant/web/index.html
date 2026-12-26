@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VirtualPlant 虚拟仿真控制台</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div id="boot" class="boot">
+  <h1>VirtualPlant 虚拟仿真控制台</h1>
+  <p>正在连接本地仿真服务……</p>
+  <p>如果是双击文件打开的，页面会停在这里。请在项目目录运行 <code>uv run virtualplant serve</code>，再访问 <code>http://127.0.0.1:8765/</code>。</p>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="brand">VirtualPlant<span class="sim-badge">虚拟仿真 · 非硬件实测</span></div>
+    <label class="field">预设 <select id="preset"></select></label>
+    <label class="field" title="仿真时间与真实时间之比">时间倍率 <input id="speed" type="text" inputmode="decimal" size="6"></label>
+    <span id="speed-actual" class="muted"></span>
+    <span class="grow"></span>
+    <span id="link" class="link" role="status">未连接</span>
+    <button id="sim-pause">暂停仿真</button>
+    <button id="sim-reset" title="时间归零、关断输出、清除故障，保留参数">复位</button>
+    <button id="output" class="output" aria-pressed="false">输出：关</button>
+  </header>
+
+  <div id="trip" class="trip" role="alert" hidden><strong></strong><span></span><button id="trip-clear">清除保护</button></div>
+
+  <main>
+    <aside id="params" aria-label="参数"></aside>
+
+    <section class="center">
+      <div class="toolbar">
+        <button id="run">停止采集</button>
+        <button id="single" title="等待下一次触发后停住">单次</button>
+        <button id="auto" title="按当前可见波形调整各通道量程与位置">自动量程</button>
+        <span class="sep"></span>
+        <button id="tdiv-down" aria-label="缩小时基">−</button>
+        <output id="tdiv"></output>
+        <button id="tdiv-up" aria-label="放大时基">+</button>
+        <span class="sep"></span>
+        <label class="field">触发 <select id="trig-mode">
+          <option value="off">滚动</option><option value="auto">自动</option><option value="normal">正常</option>
+        </select></label>
+        <select id="trig-source" aria-label="触发源"></select>
+        <select id="trig-edge" aria-label="触发沿"><option value="rise">上升沿</option><option value="fall">下降沿</option></select>
+        <label class="field">电平 <input id="trig-level" type="text" size="6"></label>
+        <span class="sep"></span>
+        <button id="cursors" aria-pressed="false">光标</button>
+        <button id="csv" title="导出当前屏幕内的采样">导出 CSV</button>
+      </div>
+      <div class="screen"><canvas id="scope" aria-label="虚拟示波器波形，数值见下方测量表"></canvas><div id="readout" class="readout" hidden></div></div>
+      <div class="table-wrap"><table id="measure">
+        <thead><tr><th>通道</th><th>每格</th><th>位置</th><th>平均</th><th>最小</th><th>最大</th>
+          <th title="最大值减最小值">峰峰值（纹波）</th>
+          <th title="窗口内有阶跃时：超出终值的部分 / 阶跃幅度；无阶跃时：最大值高出终值的比例">过冲</th>
+          <th title="窗口内有阶跃时：反向越过起始值的部分 / 阶跃幅度；无阶跃时：最小值低于终值的比例">下冲</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div id="cursor-info" class="cursor-info" hidden></div>
+    </section>
+
+    <aside class="right">
+      <section><h2>故障注入 <button id="fault-clear" class="small">全部清除</button></h2><div id="faults"></div></section>
+      <section id="scpi" hidden>
+        <h2>SCPI 终端 <label class="small"><input id="beat" type="checkbox" checked> 自动心跳</label></h2>
+        <div id="scpi-log" class="log" role="log"></div>
+        <form id="scpi-form"><input id="scpi-input" autocomplete="off" spellcheck="false" placeholder="例如 MEAS:VOLT?" aria-label="SCPI 命令"><button>发送</button></form>
+        <details><summary>可用命令</summary><div id="scpi-commands"></div></details>
+      </section>
+      <section><h2>事件</h2><div id="events" class="log" role="log"></div></section>
+    </aside>
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+</div>
+</body>
+</html>

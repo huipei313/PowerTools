@@ -1,0 +1,36 @@
+{
+  "schema": "loopplay/1",
+  "name": "数字 Buck · Tustin + 1 拍延迟",
+  "description": "同一 Buck 改为数字控制，可拖动延迟观察相位滞后。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "buck",
+    "params": {
+      "Vin": 12,
+      "Vout": 3.3,
+      "Iout": 5,
+      "L": 4.7e-06,
+      "Co": 0.00015,
+      "rL": 0.012,
+      "rC": 0.004,
+      "fsw": 500000.0,
+      "Vm": 1
+    }
+  },
+  "compensator": {
+    "type": "type3",
+    "form": "pz",
+    "params": {
+      "fi": 700,
+      "fz1": 3500,
+      "fz2": 5000,
+      "fp1": 200000.0,
+      "fp2": 200000.0
+    }
+  },
+  "digital": {
+    "enabled": true,
+    "fs": 500000.0,
+    "delay": 1
+  }
+}

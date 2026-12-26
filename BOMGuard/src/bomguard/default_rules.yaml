@@ -1,0 +1,215 @@
+# BOMGuard 规则配置
+#
+# 本文件与程序内置默认值完全相同。自定义时可复制一份，只保留要改的键：
+#   bomguard check bom.csv --rules my_rules.yaml
+# 合并方式：映射逐键覆盖，列表整体替换；写错的键名会报错。
+# 严重等级：red（红）/ yellow（黄）/ info（未核查，灰）/ off（关闭该项）
+version: 1
+
+# ---------------------------------------------------------------- 输入适配
+input:
+  sheet: null       # Excel 工作表名；null 为自动选择表头最完整的一张
+  encoding: null    # 文本编码；null 为自动识别 UTF-8 / UTF-16 / GB18030 / CP1252
+  delimiter: null   # 分隔符；null 为自动识别 , Tab ; |
+
+  # 列名别名，靠前的优先；忽略大小写、空格和 _ - . / # * : 符号。
+  columns:
+    refdes: [Designator, Designators, Reference, References, Reference(s), Refs, Ref, RefDes, Reference Designator, 位号, 元件位号, 器件位号]
+    value: [Value, 标称值, 值, 参数值, 阻容值, Comment, Name, Device, 名称, 元件名称]
+    package: [Footprint, Package, Package/Case, Case/Package, PCB Footprint, Supplier Footprint, 封装, 封装名称, 封装规格]
+    mpn: [Manufacturer Part, Manufacturer Part Number, Manufacturer Part Number 1, Manufacturer Part No., Mfr. Part, Mfr. Part Number, MPN, MPN 1, Part Number, 厂家料号, 制造商料号, 制造商编号, 制造商零件编号, 厂商料号, 厂家型号, 型号]
+    supplier_part: [Supplier Part, Supplier Part Number, Supplier Part Number 1, Supplier Part 1, LCSC Part, LCSC Part Number, LCSC Part No., LCSC PN, LCSC, JLCPCB Part, JLCPCB Part Number, JLCPCB PN, 商城编号, 立创商城编号, 立创编号, 供应商编号, 供应商料号, 商品编号]
+    manufacturer: [Manufacturer, Manufacturer 1, Mfr, MFG, MFG 1, 厂家, 制造商, 品牌]
+    description: [Description, Desc, 描述, 商品描述, 商品名称, 规格描述, 参数]
+    quantity: [Quantity, Qty, Qnty, 数量, 用量]
+    voltage_rating: [Voltage Rating, Rated Voltage, Voltage Rated, Voltage - Rated, 额定电压, 耐压, 耐压值]
+    current_rating: [Current Rating, Rated Current, Current Rated, 额定电流]
+    nets: [Nets, Net, Net Name, Net Names, 网络, 网络名]
+    dnp: [DNP, DNI, Do Not Populate, Exclude from BOM, 不贴, 是否不贴]
+    populate: [Fitted, Populate, Add into BOM, 是否贴装, 加入BOM]
+
+  dnp_values: [DNP, DNI, DNF, "1", X, "Yes", "True", Exclude from BOM, Excluded from BOM, 是, 不贴]
+  populate_values: ["1", "Yes", "Y", "True", Fitted, Populate, 是, 贴装]
+  dnp_markers: [DNP, DNI, DNF, NC, NM, Not Fitted, 不贴, 空贴, 不焊]   # 标称值中出现这些词也视为不贴
+
+  # .epro2 工程中的属性名（实验性）
+  epro2_attributes:
+    refdes: [Designator]
+    device: [Device]
+    value: [Value, Name]
+    footprint: [Footprint]
+    package_fallback: [Supplier Footprint, Package]
+    mpn: [Manufacturer Part, MPN]
+    supplier_part: [Supplier Part, LCSC Part, LCSC Part Name]
+    manufacturer: [Manufacturer]
+    description: [Description]
+    voltage_rating: [Voltage Rating, Rated Voltage, Voltage Rated]
+    current_rating: [Current Rating, Rated Current]
+    dnp: [DNP]
+    populate: [Add into BOM]
+
+# ---------------------------------------------------------------- 器件分类
+# 按位号的字母前缀分类。resistor / capacitor / fuse 有专门检查，其余名称可自由添加。
+component_kinds:
+  resistor: [R]
+  capacitor: [C, EC, CE]
+  fuse: [F, FU]
+
+# 不参与采购检查的位号前缀（测试点、光学定位点、安装孔）
+ignore_prefixes: [TP, FID, MH]
+
+rules:
+  # -------------------------------------------------------------- R1 阻容值-料号
+  R1:
+    enabled: true
+    tolerance: 0.005   # 数值比较的相对容差（不是器件精度）
+    severity:
+      value_mismatch: red              # 图面值与料号或描述不一致
+      kind_mismatch: red               # 电阻位号配了电容料号等
+      low_confidence_mismatch: yellow  # 仅由低置信度规则或多值描述得出
+      ambiguous_value: yellow          # 裸数字换一种读法才一致，如 472 = 472Ω 或 4.7kΩ
+      unverified: info                 # 没有可核对的依据
+
+    # 用户新增的料号规则写在这里，优先于下面的内置规则，不必复制整张表。
+    extra_part_number_patterns: []
+
+    # 料号解码规则，按顺序取第一个完整匹配；料号先转为大写。
+    #   regex        必须含 (?P<code>)，可含 (?P<volt>)
+    #   code         digits = 数字码（472、4701、100J）；marked = 字母代小数点（4R7、4K7）；auto = 先后尝试
+    #   multipliers  数字码末位字母对应的倍率
+    #   voltages     耐压代码 → V；查不到的代码视为未知，不猜测
+    #   confidence   low 时不一致只标 low_confidence_mismatch
+    #   same_kind    true 时只用于同类位号（裸编码本身分不出电阻还是电容）
+    # 规则整理自公开的厂家料号说明与商品信息，未逐条对照数据手册原文。
+    part_number_patterns:
+      - id: uniroyal-resistor          # 0805W8F4701T5E = 4.7kΩ，0603WAF100KT5E = 1Ω
+        kind: resistor
+        regex: '[0-9A-Z]{4}(?:W[0-9A-Z]|[1-9]W)[A-Z](?P<code>\d{3}[0-9JKLM])T[0-9A-Z]E'
+        code: digits
+        multipliers: { J: 0.1, K: 0.01, L: 0.001, M: 0.0001 }
+      - id: yageo-rc                   # RC0402FR-074K7L = 4.7kΩ（07 为卷盘代码）
+        kind: resistor
+        regex: '(?:RC|AC|RT)\d{4}[A-Z][A-Z][A-Z]?-?(?:07|10|13|7W|7D|7T)(?P<code>\d+[RKM]\d*)L?'
+        code: marked
+      - id: yageo-current-sense        # PA2512FKF7W0R005E = 5mΩ
+        kind: resistor
+        regex: 'P[AESRT]\d{4}[A-Z]{3}(?:07|7W|7T)(?P<code>\d*R\d+)[A-Z]'
+        code: marked
+      - id: fenghua-resistor           # RC-02W1001FT = 1kΩ，RS-03K472JT = 4.7kΩ
+        kind: resistor
+        regex: '(?:RC|RS|RHC)-?\d{2}[A-Z](?P<code>\d{3,4}|\d{1,2}R\d{1,2}|R\d{2,3})[A-Z]T'
+      - id: fenghua-low-ohm            # MFJ06HR010FT = 10mΩ
+        kind: resistor
+        regex: '(?:MF[JLG]|RB[FHE])-?\d{2}[A-Z](?P<code>\d*R\d+)[A-Z]T'
+        code: marked
+      - id: walsin-resistor            # WR06X1002FTL = 10kΩ，WR06X103 JTL = 10kΩ
+        kind: resistor
+        regex: 'WR\d{2}X(?P<code>\d{4}|\d{3}|\d{1,2}R\d{1,2})[ _]?[A-Z]T[A-Z]'
+      - id: everohms-resistor          # CR0603J5K10P05Z = 5.1kΩ
+        kind: resistor
+        regex: 'CR\d{4}[A-Z](?P<code>\d+[RKM]\d*)[A-Z]\d{2}[A-Z]'
+        code: marked
+      - id: panasonic-erj              # ERJ-3EKF1002V = 10kΩ，ERJ-6GEYJ103V = 10kΩ
+        kind: resistor
+        regex: 'ERJ-?[0-9A-Z]{2,4}?[DFGJ]?(?P<code>\d{3,4}|\d{1,2}R\d{1,2}|R\d{2,3})[A-Z]'
+      - id: vishay-crcw                # CRCW060310K0FKEA = 10kΩ
+        kind: resistor
+        regex: 'CRCW\d{4}(?P<code>0000|\d+[RKM]\d*)[A-Z][0-9A-Z][A-Z]{2}.*'
+      - id: vishay-wsl                 # WSL2512R0100FEA = 10mΩ
+        kind: resistor
+        regex: 'WSL\d{4}(?P<code>R\d{4})[A-Z]E[A-Z].*'
+        code: marked
+
+      - id: samsung-cl                 # CL21B105KBFNNNE = 1uF 50V
+        kind: capacitor
+        regex: 'CL\d{2}[A-Z](?P<code>\d{3}|\dR\d)[A-Z](?P<volt>[A-Z])[0-9A-Z]{4,6}'
+        voltages: { S: 2.5, R: 4, Q: 6.3, P: 10, O: 16, A: 25, L: 35, B: 50, C: 100, D: 200, E: 250 }
+      - id: yageo-cc                   # CC0603KRX7R9BB104 = 100nF 50V
+        kind: capacitor
+        regex: 'CC\d{4}[A-Z]{2}(?:X[5-8][RST]|NPO|C0G|Y5V)(?P<volt>[0-9A-Z])[A-Z]{2}(?P<code>\d{3}|\dR\d)'
+        voltages: { "5": 6.3, "6": 10, "7": 16, "8": 25, "9": 50, "0": 100, A: 200, Y: 250, B: 500 }
+      - id: fenghua-walsin-capacitor   # 0603B104K500NT = 100nF 50V；华新科以 CT 结尾
+        kind: capacitor
+        regex: '\d{4}(?:CG|[A-Z])(?P<code>\d{3}|\dR\d)[A-Z](?P<volt>\d{3}|\dR\d)[NC]T'
+        voltages: { 6R3: 6.3, "100": 10, "160": 16, "250": 25, "500": 50, "101": 100 }
+      - id: murata-grm                 # GRM188R71H104KA93D = 100nF 50V
+        kind: capacitor
+        regex: 'G[RC]M[0-9A-Z]{2}[0-9A-Z][0-9A-Z]{2}(?P<volt>[0-9A-Z]{2})(?P<code>\d{3}|\dR\d|R\d{2})[A-Z][0-9A-Z]{3}[A-Z]?'
+        voltages: { 0E: 2.5, 0G: 4, 0J: 6.3, 1A: 10, 1C: 16, 1E: 25, YA: 35, 1H: 50, 2A: 100 }
+      - id: tdk-c                      # C1608X7R1H104K080AA = 100nF 50V（尺寸为公制）
+        kind: capacitor
+        regex: 'C\d{4}(?:X[5-8][RST]|C0G|NP0|CH)(?P<volt>\d[A-Z])(?P<code>\d{3}|\dR\d)[A-Z][0-9A-Z]{3,6}'
+        voltages: { 0G: 4, 0J: 6.3, 1A: 10, 1C: 16, 1E: 25, 1V: 35, 1H: 50, 2A: 100 }
+      - id: kemet-c                    # C0603C104K5RACTU = 100nF 50V
+        kind: capacitor
+        regex: 'C\d{4}[A-Z](?P<code>\d{3})[A-Z](?P<volt>[0-9A-Z])[A-Z]{3}.*'
+        voltages: { "9": 6.3, "8": 10, "4": 16, "3": 25, "6": 35, "5": 50, "1": 100, "2": 200, A: 250 }
+      - id: avx-mlcc                   # 06035C104KAT2A = 100nF 50V
+        kind: capacitor
+        regex: '\d{4}(?P<volt>[0-9A-Z])[A-Z](?P<code>\d{3}|\dR\d)[A-Z][0-9A-Z]T[0-9A-Z][A-Z]'
+        voltages: { "6": 6.3, Z: 10, Y: 16, "3": 25, D: 35, "5": 50, "1": 100, "2": 200, "7": 500 }
+
+      # 料号栏只写了编码本身：472、4R7、105K
+      - { id: bare-code-resistor, kind: resistor, same_kind: true, regex: '(?P<code>\d{3}|\d{1,2}R\d{1,2}|R\d{3})[FGJ]?' }
+      - { id: bare-code-capacitor, kind: capacitor, same_kind: true, regex: '(?P<code>\d{3}|\dR\d)[JKMZ]?' }
+      # 未收录料号中带精度字母的独立编码段：0805-472J、CAP_105K_16V
+      - { id: embedded-code-resistor, kind: resistor, same_kind: true, confidence: low, regex: '(?:.*[-_ /])?(?P<code>\d{3}|\d{1,2}R\d{1,2})[FGJ](?:[-_ /].*)?' }
+      - { id: embedded-code-capacitor, kind: capacitor, same_kind: true, confidence: low, regex: '(?:.*[-_ /])?(?P<code>\d{3}|\dR\d)[JKMZ](?:[-_ /].*)?' }
+
+  # -------------------------------------------------------------- R2 采购信息
+  R2:
+    enabled: true
+    placeholder_values: ["-", "--", "/", "?", N/A, NA, None, "Null", TBD, 无, 待定]   # 视同空值
+    supplier_part_regex: '[A-Za-z0-9][A-Za-z0-9._/#+-]*'   # 只用立创商城时可收紧为 'C\d+'
+    severity:
+      missing_sourcing: red         # 厂家料号和商城编号都缺
+      missing_mpn: yellow
+      missing_supplier_part: yellow
+      invalid_supplier_part: yellow
+      missing_package: red
+      missing_value: yellow
+      missing_refdes: red
+      duplicate_refdes: red
+
+  # -------------------------------------------------------------- R3 降额（需要 --rails）
+  # 使用率 = 最大工作值 / 额定值。以下阈值是工程经验起点，请按项目规范调整。
+  R3:
+    enabled: true
+    severity:
+      over_limit: red
+      low_margin: yellow
+      unverified: info
+    capacitor: { yellow_above: 0.7, red_above: 1.0 }   # 未命中下列分类时使用
+    capacitor_classes:                                 # 在描述/料号/封装/标称值中搜索，先命中者生效
+      - { name: tantalum, match: '钽|tantal', yellow_above: 0.5, red_above: 1.0 }
+      - { name: electrolytic, match: '电解|electrolytic', yellow_above: 0.8, red_above: 1.0 }
+    fuse_current: { yellow_above: 0.75, red_above: 1.0 }
+    fuse_voltage: { yellow_above: 0.9, red_above: 1.0 }
+    other: { yellow_above: 0.8, red_above: 1.0 }       # rails.yaml 中按位号声明的其他器件
+
+  # -------------------------------------------------------------- R4 改版对比（diff 命令）
+  R4:
+    enabled: true
+    severity:
+      package_changed: red
+      package_renamed: yellow        # 库名变了，但贴片尺寸相同
+      value_changed: yellow
+      mpn_changed: yellow
+      supplier_part_changed: yellow
+      dnp_changed: yellow
+      added: yellow
+      removed: yellow
+      ambiguous_refdes: yellow
+
+# ---------------------------------------------------------------- 自定义规则
+# when 全部命中的器件，必须满足 require 的全部正则，且不得命中 forbid 的任一正则。
+# 正则不区分大小写，按“包含”匹配；需要整串匹配时用 ^...$。
+# 可用字段：refdes value package mpn supplier_part manufacturer description voltage_rating current_rating
+# 示例：
+#   custom_rules:
+#     - id: NO-0402-CAP
+#       message: 手工焊接项目不使用 0402 电容
+#       severity: yellow
+#       when: { refdes: '^C\d' }
+#       forbid: { package: '0402' }
+custom_rules: []

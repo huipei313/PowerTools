@@ -1,0 +1,7 @@
+condition,eff [%],ripple [mV]
+vin12-io0p5,93.28,16.78
+vin12-io1p5,94.66,16.78
+vin12-io3p0,93.74,16.78
+vin24-io0p5,92.44,22.77
+vin24-io1p5,93.79,22.77
+vin24-io3p0,92.89,22.77

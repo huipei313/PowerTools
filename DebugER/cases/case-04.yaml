@@ -1,0 +1,145 @@
+# 教学模拟病例：全部读数为按电路关系推算的合成数据，不是硬件实测。
+schema: 1
+id: case-04
+title: 效率莫名少了十个点的半桥
+domain: 功率驱动
+difficulty: 4
+synthetic: true
+budget: 9
+
+symptom: |
+  48 V 转 24 V 的同步半桥，带 2 A 负载。输出电压正常，但效率只有约 86%，预期是 97%。
+  两只 MOS 管都烫手，母线电压越高烫得越快。
+
+facts:
+  - 开关频率 100 kHz，驱动器设定死区时间 300 ns。
+  - 两只 MOS 管的栅极阈值最低约 2.2 V；Cgs 约 1.8 nF，Cgd 约 150 pF（低压区）。
+  - 48 V 与 12 V 电源的负端都已接大地，GND 等于大地。
+  - 示波器各通道使用同一触发点，触发时刻为驱动器收到的 PWM 边沿。
+  - 测量上管 Vgs 时，参考点是 SW 而不是 GND。
+
+topology:
+  size: [960, 550]
+  nodes:
+    - {id: VBUS, label: VBUS 48V, at: [240, 60], path: [[60, 210], [60, 60], [560, 60], [560, 100]]}
+    - {id: V12, at: [140, 280], path: [[175, 260], [140, 260], [140, 310]]}
+    - {id: GND, at: [660, 500], path: [[60, 500], [860, 500]], ground: cold}
+    - {id: BST, at: [337, 240], path: [[325, 240], [350, 240]]}
+    - {id: DRV_H, at: [345, 170], path: [[325, 200], [345, 200], [345, 140], [370, 140]]}
+    - {id: GATE_H, at: [475, 140], path: [[450, 140], [500, 140]]}
+    - {id: DRV_L, at: [345, 350], path: [[325, 320], [345, 320], [345, 380], [370, 380]]}
+    - {id: GATE_L, at: [465, 380], path: [[450, 380], [500, 380]]}
+    - {id: SW, at: [590, 280], path: [[560, 180], [560, 340], [560, 280], [325, 280], [620, 280]]}
+    - {id: VOUT, label: VOUT 24V, at: [740, 280], path: [[700, 280], [860, 280]]}
+  components:
+    - {id: V1, kind: source, at: [60, 250], rot: 90, value: 48V, info: 母线电源, pins: {p: VBUS, n: GND}}
+    - {id: V2, kind: source, at: [140, 350], rot: 90, value: 12V, info: 驱动电源, pins: {p: V12, n: GND}}
+    - {id: U1, kind: ic, at: [250, 260], size: [120, 200], value: 半桥驱动器, info: 内置自举二极管，死区 300 ns，下拉内阻约 1 Ω, sides: {left: [VCC], right: [HO, VB, VS, LO], bottom: [G]}, pins: {VCC: V12, HO: DRV_H, VB: BST, VS: SW, LO: DRV_L, G: GND}}
+    - {id: C1, kind: capacitor, at: [390, 240], value: 100n, info: 自举电容, label_side: top, pins: {a: BST, b: SW}}
+    - {id: R1, kind: resistor, at: [410, 140], value: 10R, info: 上管栅极电阻, pins: {a: DRV_H, b: GATE_H}}
+    - {id: R2, kind: resistor, at: [410, 380], value: 47R, info: 下管栅极电阻，开通和关断共用, pins: {a: DRV_L, b: GATE_L}}
+    - {id: R3, kind: resistor, at: [480, 440], rot: 90, value: 10k, info: 下管 G-S 下拉电阻, label_side: left, pins: {a: GATE_L, b: GND}}
+    - {id: Q1, kind: nmos, at: [540, 140], value: 80V, info: 上管, pins: {g: GATE_H, d: VBUS, s: SW}}
+    - {id: Q2, kind: nmos, at: [540, 380], value: 80V, info: 下管，与上管同型号, pins: {g: GATE_L, d: SW, s: GND}}
+    - {id: L1, kind: inductor, at: [660, 280], value: 100u, info: 输出电感，饱和电流 5 A, pins: {a: SW, b: VOUT}}
+    - {id: C2, kind: capacitor, at: [780, 390], rot: 90, value: 100u, info: 输出电容, pins: {a: VOUT, b: GND}}
+    - {id: RL, kind: load, at: [860, 390], rot: 90, value: 12R / 2A, info: 电子负载, pins: {a: VOUT, b: GND}}
+
+instruments:
+  dmm:
+    dcv:
+      - ref: GND
+        values: {VBUS: 48.0, V12: 12.0, SW: 24.2, VOUT: 24.0, BST: 35.6, DRV_H: 29.9, GATE_H: 29.9, DRV_L: 5.3, GATE_L: 5.4}
+    ohm:
+      - {a: DRV_L, b: GATE_L, ohms: 47}
+      - {a: GATE_L, b: GND, ohms: 10000}
+      - {a: DRV_H, b: GATE_H, ohms: 10}
+      - {a: SW, b: GND, ohms: 12.1}
+      - {a: VOUT, b: GND, ohms: 12.0}
+      - {a: SW, b: VOUT, ohms: 0.1}
+      - {a: VBUS, b: SW, ohms: null}
+      - {a: VBUS, b: GND, ohms: 230000}
+      - {a: V12, b: GND, ohms: 6800}
+      - {a: BST, b: SW, ohms: null}
+      - {a: GATE_H, b: SW, ohms: null}
+  scope:
+    probes: [long_clip, spring, diff]
+    waves:
+      - {node: SW, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: pwm, low: 0, high: 48, freq: 100000, duty: 0.5, phase: 0.1, edge_ns: 10, ring_freq: 2.5e+7, ring_amp: 9, ring_tau: 8.0e-8}}
+      - {node: GATE_L, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: gate_bump, low: 0, high: 12, freq: 100000, duty: 0.44, phase: 0.63, tau: 9.4e-8, bump: 3.5, bump_phase: 0.1, bump_tau: 9.4e-8, noise: 0.03}}
+      - {node: DRV_L, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: gate_bump, low: 0, high: 12, freq: 100000, duty: 0.44, phase: 0.63, tau: 6.0e-9, bump: 0.1, bump_phase: 0.1, bump_tau: 9.4e-8, noise: 0.03}}
+      - {node: GATE_H, ground: SW, window: 2.0e-5, trigger: PWM 边沿, wave: {type: miller, low: 0, high: 11.4, plateau: 3.8, freq: 100000, duty: 0.5, phase: 0.09, t_rise: 2.0e-8, t_plateau: 5.0e-8, noise: 0.05}}
+      - {node: DRV_H, ground: SW, window: 2.0e-5, trigger: PWM 边沿, wave: {type: pwm, low: 0, high: 11.4, freq: 100000, duty: 0.5, phase: 0.09, edge_ns: 8, noise: 0.05}}
+      - {node: BST, ground: SW, window: 2.0e-5, trigger: PWM 边沿, wave: {type: ripple, level: 11.4, pp: 0.2, freq: 100000, noise: 0.03}}
+      - {node: VOUT, ground: GND, window: 2.0e-5, wave: {type: ripple, level: 24.0, pp: 0.06, freq: 100000, spike: 0.4, edge_ns: 10, noise: 0.004}}
+      - {node: VBUS, ground: GND, window: 2.0e-5, wave: {type: ripple, level: 48.0, pp: 0.3, freq: 100000, spike: 3, edge_ns: 10, noise: 0.03}}
+  thermal:
+    ambient: 25
+    spots:
+      - {component: Q1, temp: 96}
+      - {component: Q2, temp: 104}
+      - {component: U1, temp: 41}
+      - {component: L1, temp: 46}
+      - {component: R2, temp: 48}
+  psu:
+    node: VBUS
+    voltage: 48
+    limits:
+      - {amps: 0.5, volts: 21.0, current: 0.5, mode: CC, observe: 电源进入限流，母线被拉低，输出达不到 24 V。这一档小于正常工作所需的约 1.03 A。}
+      - {amps: 2, volts: 48.0, current: 1.16, mode: CV, observe: 输入 1.16 A，比按 97% 效率估算的 1.03 A 多出 0.13 A，相当于多损耗约 6 W。}
+      - {amps: 5, volts: 48.0, current: 1.16, mode: CV, observe: 稳态电流仍为 1.16 A，但示波器电流钳能看到每周期一次的极窄尖峰。}
+
+hazards:
+  - id: sw-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [SW, VBUS, GATE_H, DRV_H, BST]}
+    effect: trip
+    steps: 2
+    score: 18
+    title: 上管经探头地线对地短路，母线电源跳闸
+    message: 示波器地线就是大地。夹到 SW 后，上管一导通，48 V 就全部经过探头地线入地。测上管 Vgs 必须用差分探头。
+  - id: low-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [V12, VOUT, DRV_L, GATE_L]}
+    effect: alarm
+    steps: 1
+    score: 8
+    title: 地线夹短接了带电节点
+    message: 这些节点都不是地。地线夹会把它们强行拉到 0 V，轻则限流，重则烧毁驱动器。
+
+options:
+  causes:
+    - {id: dead-time, text: 死区时间不足，上下管在换相时同时导通}
+    - {id: boot-weak, text: 自举电容容量不足，上管栅压偏低，工作在线性区发热}
+    - {id: pulldown-open, text: 下管 G-S 下拉电阻 R3 开路，栅极浮空后被误触发}
+    - {id: ind-sat, text: 输出电感 L1 饱和，开关管每周期承受很大的峰值电流}
+    - {id: miller-on, text: 下管关断回路阻抗过大，上管开通时的 dv/dt 把下管重新顶开}
+  fixes:
+    - {id: turnoff-path, text: 给 R2 增加关断加速支路（反并联肖特基串约 1 Ω），降低关断阻抗}
+    - {id: slow-high, text: 适当增大上管开通电阻，降低 SW 的 dv/dt，再权衡开关损耗}
+    - {id: longer-dead, text: 把死区时间从 300 ns 加大到 1 us}
+    - {id: lower-r3, text: 把下拉电阻 R3 从 10 kΩ 减小到 4.7 kΩ}
+    - {id: bigger-boot, text: 把自举电容从 100 nF 加大到 1 uF}
+
+scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
+
+answer:
+  cause: miller-on
+  fixes: [turnoff-path, slow-high]
+  evidence:
+    - {instrument: scope, node: GATE_L, ref: GND, probes: [spring, diff], why: 上管开通瞬间，本应关断的下管栅极冒出约 3.5 V 的鼓包，高于 2.2 V 的阈值。用短地弹簧仍然存在，说明不是探头地线引入的假象。}
+    - {instrument: scope, node: DRV_L, ref: GND, probes: [spring, diff], why: 同一时刻驱动器输出端几乎是 0 V。鼓包只出现在 R2 之后，说明驱动器想关断，但 47 Ω 挡住了泄放电流。}
+    - {instrument: dmm, mode: ohm, node: DRV_L, ref: GATE_L, why: 关断路径上实测 47 Ω，没有并联的低阻加速支路。}
+  why_not:
+    dead-time: 下管栅极在上管开通前 300 ns 就已开始关断，鼓包出现时它早已降到阈值以下。加大死区不会改变上管开通时的 dv/dt。
+    boot-weak: BST 对 SW 稳定在 11.4 V，上管 Vgs 平台之后能完整升到 11.4 V。
+    pulldown-open: 断电测 GATE_L 对 GND 为 10 kΩ，R3 完好。即使开路，有驱动器时栅极也不会浮空。
+    ind-sat: 负载 2 A 远小于 5 A 的饱和电流，输出电压与纹波都正常。
+  mechanism: |
+    上管开通时 SW 在约 10 ns 内从 0 V 升到 48 V，dv/dt ≈ 4.8 V/ns。位移电流 i = Cgd × dv/dt ≈ 150 pF × 4.8 V/ns ≈ 0.72 A，流进下管栅极节点。
+    这股电流要经 R2 与驱动器内阻（合计约 48 Ω）泄放，时间常数 48 Ω × 1.95 nF ≈ 94 ns，远长于 10 ns 的边沿。栅极来不及泄放，被抬高约 34.6 V × (1 − e^(−10/94)) ≈ 3.5 V，下管短暂导通，与上管形成直通。
+    若关断阻抗降到约 2 Ω，同样公式得到约 1.3 V（未计二极管压降），低于 2.2 V 的阈值。
+    直通每周期只有几十纳秒，平均电流只多 0.13 A，却在两只管子上多烧约 6 W。
+  lessons:
+    - 开通电阻与关断阻抗应当分开设计：开通可以慢，关断要硬。
+    - 分别测栅极电阻两侧，就能分清是驱动器的问题还是栅极回路的问题。
+    - 测栅极毛刺必须用短地弹簧。长地线夹会叠加振铃，容易误判。
+    - 直通损耗随母线电压明显增大，“电压越高越烫”是一条重要线索。

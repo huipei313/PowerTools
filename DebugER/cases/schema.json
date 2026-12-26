@@ -1,0 +1,300 @@
+{
+  "version": 1,
+  "symbols": {
+    "resistor": ["a", "b"],
+    "capacitor": ["a", "b"],
+    "inductor": ["a", "b"],
+    "fuse": ["a", "b"],
+    "switch": ["a", "b"],
+    "load": ["a", "b"],
+    "diode": ["a", "k"],
+    "led": ["a", "k"],
+    "source": ["p", "n"],
+    "nmos": ["g", "d", "s"],
+    "pmos": ["g", "d", "s"],
+    "opamp": ["inp", "inn", "out", "vp", "vn"],
+    "transformer": ["p1", "p2", "s1", "s2"],
+    "ic": []
+  },
+  "earthed_probes": ["long_clip", "spring"],
+  "root": {
+    "t": "obj",
+    "f": {
+      "schema": {"t": "const", "v": 1},
+      "id": {"t": "id"},
+      "title": {"t": "str"},
+      "domain": {"t": "str"},
+      "difficulty": {"t": "int", "min": 1, "max": 5},
+      "synthetic": {"t": "const", "v": true},
+      "budget": {"t": "int", "min": 1, "max": 50},
+      "symptom": {"t": "str"},
+      "facts": {"t": "list", "of": {"t": "str"}, "min": 1},
+      "topology": {
+        "t": "obj",
+        "f": {
+          "size": {"t": "point"},
+          "nodes": {"t": "list", "min": 2, "of": {"t": "ref", "n": "node"}},
+          "components": {"t": "list", "min": 1, "of": {"t": "ref", "n": "component"}}
+        }
+      },
+      "instruments": {
+        "t": "obj",
+        "f": {
+          "dmm?": {"t": "ref", "n": "dmm"},
+          "scope?": {"t": "ref", "n": "scope"},
+          "thermal?": {"t": "ref", "n": "thermal"},
+          "psu?": {"t": "ref", "n": "psu"}
+        }
+      },
+      "hazards": {"t": "list", "of": {"t": "ref", "n": "hazard"}},
+      "options": {
+        "t": "obj",
+        "f": {
+          "causes": {"t": "list", "min": 3, "of": {"t": "ref", "n": "option"}},
+          "fixes": {"t": "list", "min": 2, "of": {"t": "ref", "n": "option"}}
+        }
+      },
+      "scoring": {
+        "t": "obj",
+        "f": {
+          "cause": {"t": "num", "min": 0, "max": 100},
+          "fix": {"t": "num", "min": 0, "max": 100},
+          "evidence": {"t": "num", "min": 0, "max": 100},
+          "efficiency": {"t": "num", "min": 0, "max": 100}
+        }
+      },
+      "answer": {
+        "t": "obj",
+        "f": {
+          "cause": {"t": "id"},
+          "fixes": {"t": "list", "min": 1, "of": {"t": "id"}},
+          "evidence": {"t": "list", "min": 1, "of": {"t": "ref", "n": "evidence"}},
+          "why_not": {"t": "map", "v": {"t": "str"}},
+          "mechanism": {"t": "str"},
+          "lessons": {"t": "list", "min": 1, "of": {"t": "str"}}
+        }
+      }
+    }
+  },
+  "defs": {
+    "node": {
+      "t": "obj",
+      "f": {
+        "id": {"t": "id"},
+        "label?": {"t": "str"},
+        "at": {"t": "point"},
+        "path?": {"t": "list", "min": 1, "of": {"t": "point"}},
+        "ground?": {"t": "enum", "v": ["cold", "hot", "earth"]}
+      }
+    },
+    "component": {
+      "t": "obj",
+      "f": {
+        "id": {"t": "id"},
+        "kind": {
+          "t": "enum",
+          "v": ["resistor", "capacitor", "inductor", "fuse", "switch", "load", "diode", "led", "source", "nmos", "pmos", "opamp", "transformer", "ic"]
+        },
+        "at": {"t": "point"},
+        "rot?": {"t": "enum", "v": [0, 90, 180, 270]},
+        "value?": {"t": "str"},
+        "info?": {"t": "str"},
+        "label_side?": {"t": "enum", "v": ["left", "right", "top", "bottom"]},
+        "size?": {"t": "point"},
+        "sides?": {
+          "t": "obj",
+          "f": {
+            "left?": {"t": "list", "of": {"t": "id"}},
+            "right?": {"t": "list", "of": {"t": "id"}},
+            "top?": {"t": "list", "of": {"t": "id"}},
+            "bottom?": {"t": "list", "of": {"t": "id"}}
+          }
+        },
+        "pins": {"t": "map", "v": {"t": "id"}}
+      }
+    },
+    "dmm": {
+      "t": "obj",
+      "f": {
+        "dcv?": {
+          "t": "list",
+          "of": {
+            "t": "obj",
+            "f": {
+              "ref": {"t": "id"},
+              "values": {"t": "map", "v": {"t": "num"}},
+              "jitter?": {"t": "map", "v": {"t": "num", "min": 0}}
+            }
+          }
+        },
+        "ohm?": {
+          "t": "list",
+          "of": {
+            "t": "obj",
+            "f": {
+              "a": {"t": "id"},
+              "b": {"t": "id"},
+              "ohms": {"t": "num", "min": 0, "null": true}
+            }
+          }
+        }
+      }
+    },
+    "scope": {
+      "t": "obj",
+      "f": {
+        "probes": {"t": "list", "min": 1, "of": {"t": "enum", "v": ["long_clip", "spring", "diff"]}},
+        "waves": {
+          "t": "list",
+          "of": {
+            "t": "obj",
+            "f": {
+              "node": {"t": "id"},
+              "ground": {"t": "id"},
+              "window": {"t": "num", "gt": 0},
+              "trigger?": {"t": "str"},
+              "wave": {"t": "ref", "n": "wave"}
+            }
+          }
+        }
+      }
+    },
+    "thermal": {
+      "t": "obj",
+      "f": {
+        "ambient": {"t": "num", "min": -40, "max": 85},
+        "spots": {
+          "t": "list",
+          "of": {
+            "t": "obj",
+            "f": {
+              "component": {"t": "id"},
+              "temp": {"t": "num", "min": -40, "max": 400}
+            }
+          }
+        }
+      }
+    },
+    "psu": {
+      "t": "obj",
+      "f": {
+        "node": {"t": "id"},
+        "voltage": {"t": "num", "gt": 0},
+        "limits": {
+          "t": "list",
+          "min": 2,
+          "of": {
+            "t": "obj",
+            "f": {
+              "amps": {"t": "num", "gt": 0},
+              "volts": {"t": "num", "min": 0},
+              "current": {"t": "num", "min": 0},
+              "mode": {"t": "enum", "v": ["CV", "CC"]},
+              "observe": {"t": "str"}
+            }
+          }
+        }
+      }
+    },
+    "hazard": {
+      "t": "obj",
+      "f": {
+        "id": {"t": "id"},
+        "when": {
+          "t": "obj",
+          "f": {
+            "instrument": {"t": "enum", "v": ["dmm", "scope", "thermal", "psu"]},
+            "modes?": {"t": "list", "min": 1, "of": {"t": "enum", "v": ["dcv", "ohm", "cont"]}},
+            "probes?": {"t": "list", "min": 1, "of": {"t": "enum", "v": ["long_clip", "spring", "diff"]}},
+            "nodes?": {"t": "list", "min": 1, "of": {"t": "id"}},
+            "grounds?": {"t": "list", "min": 1, "of": {"t": "id"}},
+            "limit_min?": {"t": "num", "gt": 0}
+          }
+        },
+        "effect": {"t": "enum", "v": ["alarm", "trip"]},
+        "steps": {"t": "int", "min": 0, "max": 10},
+        "score": {"t": "num", "min": 0, "max": 100},
+        "title": {"t": "str"},
+        "message": {"t": "str"}
+      }
+    },
+    "option": {
+      "t": "obj",
+      "f": {"id": {"t": "id"}, "text": {"t": "str"}}
+    },
+    "evidence": {
+      "t": "obj",
+      "f": {
+        "instrument": {"t": "enum", "v": ["dmm", "scope", "thermal", "psu"]},
+        "mode?": {"t": "enum", "v": ["dcv", "ohm", "cont"]},
+        "node?": {"t": "id"},
+        "ref?": {"t": "id"},
+        "probes?": {"t": "list", "min": 1, "of": {"t": "enum", "v": ["long_clip", "spring", "diff"]}},
+        "limit?": {"t": "num", "gt": 0},
+        "why": {"t": "str"}
+      }
+    },
+    "wave": {
+      "t": "variant",
+      "by": "type",
+      "common": {
+        "unit?": {"t": "enum", "v": ["V", "A"]},
+        "noise?": {"t": "num", "min": 0}
+      },
+      "cases": {
+        "dc": {"level": {"t": "num"}},
+        "ripple": {
+          "level": {"t": "num"}, "pp": {"t": "num", "min": 0}, "freq": {"t": "num", "gt": 0},
+          "spike?": {"t": "num", "min": 0}, "edge_ns?": {"t": "num", "gt": 0}
+        },
+        "sine": {
+          "offset": {"t": "num"}, "amp": {"t": "num", "min": 0}, "freq": {"t": "num", "gt": 0},
+          "clip_high?": {"t": "num"}, "clip_low?": {"t": "num"}
+        },
+        "oscillation": {
+          "level": {"t": "num"}, "amp": {"t": "num", "min": 0}, "freq": {"t": "num", "gt": 0},
+          "envelope_freq?": {"t": "num", "gt": 0}
+        },
+        "pwm": {
+          "low": {"t": "num"}, "high": {"t": "num"}, "freq": {"t": "num", "gt": 0},
+          "duty": {"t": "num", "gt": 0, "max": 0.99}, "phase?": {"t": "num", "min": 0, "max": 0.999},
+          "edge_ns?": {"t": "num", "gt": 0},
+          "ring_freq?": {"t": "num", "gt": 0}, "ring_amp?": {"t": "num", "min": 0}, "ring_tau?": {"t": "num", "gt": 0}
+        },
+        "miller": {
+          "low": {"t": "num"}, "high": {"t": "num"}, "plateau": {"t": "num"}, "freq": {"t": "num", "gt": 0},
+          "duty": {"t": "num", "gt": 0, "max": 0.99}, "phase?": {"t": "num", "min": 0, "max": 0.999},
+          "t_rise": {"t": "num", "gt": 0}, "t_plateau": {"t": "num", "gt": 0}
+        },
+        "gate_bump": {
+          "low": {"t": "num"}, "high": {"t": "num"}, "freq": {"t": "num", "gt": 0},
+          "duty": {"t": "num", "gt": 0, "max": 0.99}, "phase?": {"t": "num", "min": 0, "max": 0.999},
+          "tau": {"t": "num", "gt": 0}, "bump": {"t": "num"}, "bump_phase": {"t": "num", "min": 0, "max": 0.999},
+          "bump_tau": {"t": "num", "gt": 0}
+        },
+        "hiccup": {
+          "level": {"t": "num"}, "period": {"t": "num", "gt": 0}, "on_time": {"t": "num", "gt": 0},
+          "rise": {"t": "num", "gt": 0}, "fall_tau": {"t": "num", "gt": 0}
+        },
+        "ramp": {
+          "freq": {"t": "num", "gt": 0}, "duty": {"t": "num", "gt": 0, "max": 0.99}, "phase?": {"t": "num", "min": 0, "max": 0.999},
+          "start": {"t": "num"}, "peak": {"t": "num"},
+          "knee?": {"t": "num", "gt": 0, "max": 0.99}, "sat_peak?": {"t": "num"}, "lead_spike?": {"t": "num", "min": 0}
+        },
+        "pwl": {
+          "points": {"t": "list", "min": 2, "of": {"t": "point"}}, "period?": {"t": "num", "gt": 0}
+        },
+        "i2c": {
+          "line": {"t": "enum", "v": ["scl", "sda"]}, "bytes": {"t": "list", "min": 1, "of": {"t": "int", "min": 0, "max": 255}},
+          "freq": {"t": "num", "gt": 0}, "high": {"t": "num"}, "low": {"t": "num"},
+          "rise_tau": {"t": "num", "gt": 0}, "ack": {"t": "bool"}
+        },
+        "uart": {
+          "bytes": {"t": "list", "min": 1, "of": {"t": "int", "min": 0, "max": 255}},
+          "baud": {"t": "num", "gt": 0}, "high": {"t": "num"}, "low": {"t": "num"},
+          "edge_ns?": {"t": "num", "gt": 0}, "bad_stop?": {"t": "bool"}
+        }
+      }
+    }
+  }
+}

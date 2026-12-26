@@ -1,0 +1,126 @@
+# 教学模拟病例：全部读数为按电路关系推算的合成数据，不是硬件实测。
+schema: 1
+id: case-05
+title: 桌上好好的，接上长线就失联的传感器
+domain: 通信总线
+difficulty: 2
+synthetic: true
+budget: 7
+
+symptom: |
+  I2C 传感器用 10 cm 短线调试时一切正常。换成 2 m 排线装机后，400 kHz 下全部无应答（NACK）。
+  把速率降到 100 kHz，偶尔能读到一两次正确数据。
+
+facts:
+  - 总线速率 400 kHz，主机输出低电平时最低约 0.05 V。
+  - 主机用固定节拍的开漏输出产生 SCL，不检测时钟拉伸。
+  - 输入高电平门限 VIH 为 0.7 × VCC，约 2.31 V。400 kHz 模式要求上升时间不超过 300 ns。
+  - 主机引脚灌电流能力 3 mA。
+  - 万用表读数在总线空闲时取得，GND 已接大地。
+
+topology:
+  size: [960, 480]
+  nodes:
+    - {id: VCC, label: VCC 3V3, at: [220, 70], path: [[60, 200], [60, 70], [800, 70]]}
+    - {id: GND, at: [300, 420], path: [[60, 420], [800, 420]], ground: cold}
+    - {id: SCL, at: [430, 240], path: [[225, 240], [475, 240]]}
+    - {id: SDA, at: [430, 280], path: [[225, 280], [475, 280]]}
+    - {id: SCL_R, label: SCL 远端, at: [665, 240], path: [[605, 240], [725, 240]]}
+    - {id: SDA_R, label: SDA 远端, at: [665, 280], path: [[605, 280], [725, 280]]}
+  components:
+    - {id: V1, kind: source, at: [60, 240], rot: 90, value: 3.3V, label_side: left, info: 主控板与传感器共用的 3.3 V, pins: {p: VCC, n: GND}}
+    - {id: U1, kind: ic, at: [150, 260], size: [120, 120], value: 主机 MCU, info: 开漏输出，灌电流 3 mA, sides: {right: [SCL, SDA], top: [VDD], bottom: [VSS]}, pins: {SCL: SCL, SDA: SDA, VDD: VCC, VSS: GND}}
+    - {id: R1, kind: resistor, at: [300, 140], rot: 90, value: 10k, info: SCL 上拉, pins: {a: VCC, b: SCL}}
+    - {id: R2, kind: resistor, at: [370, 140], rot: 90, value: 10k, info: SDA 上拉, pins: {a: VCC, b: SDA}}
+    - {id: W1, kind: ic, at: [540, 260], size: [100, 120], value: 2 m 排线, info: 每芯对地电容约 150 pF/m，导线电阻约 0.2 Ω/m, sides: {left: [A1, A2], right: [B1, B2]}, pins: {A1: SCL, A2: SDA, B1: SCL_R, B2: SDA_R}}
+    - {id: U2, kind: ic, at: [800, 260], size: [120, 120], value: 传感器, info: 3.3 V 供电，I2C 地址 0x48，引脚电容约 10 pF, sides: {left: [SCL, SDA], top: [VDD], bottom: [VSS]}, pins: {SCL: SCL_R, SDA: SDA_R, VDD: VCC, VSS: GND}}
+
+instruments:
+  dmm:
+    dcv:
+      - ref: GND
+        values: {VCC: 3.30, SCL: 3.30, SDA: 3.30, SCL_R: 3.30, SDA_R: 3.30}
+    ohm:
+      - {a: VCC, b: SCL, ohms: 10000}
+      - {a: VCC, b: SDA, ohms: 10000}
+      - {a: SCL, b: SCL_R, ohms: 0.4}
+      - {a: SDA, b: SDA_R, ohms: 0.4}
+      - {a: SCL, b: SDA, ohms: 20000}
+      - {a: SCL_R, b: SDA_R, ohms: 20000}
+      - {a: SCL, b: GND, ohms: 25000}
+      - {a: SDA, b: GND, ohms: 25000}
+      - {a: VCC, b: GND, ohms: 15000}
+  scope:
+    probes: [long_clip, spring]
+    waves:
+      - {node: SCL, ground: GND, window: 3.5e-5, trigger: 起始条件附近, wave: {type: i2c, line: scl, bytes: [0x90], freq: 400000, high: 3.3, low: 0.05, rise_tau: 3.3e-6, ack: false, noise: 0.015}}
+      - {node: SDA, ground: GND, window: 3.5e-5, trigger: 起始条件附近, wave: {type: i2c, line: sda, bytes: [0x90], freq: 400000, high: 3.3, low: 0.05, rise_tau: 3.3e-6, ack: false, noise: 0.015}}
+      - {node: SCL_R, ground: GND, window: 3.5e-5, trigger: 起始条件附近, wave: {type: i2c, line: scl, bytes: [0x90], freq: 400000, high: 3.3, low: 0.05, rise_tau: 3.3e-6, ack: false, noise: 0.02}}
+      - {node: SDA_R, ground: GND, window: 3.5e-5, trigger: 起始条件附近, wave: {type: i2c, line: sda, bytes: [0x90], freq: 400000, high: 3.3, low: 0.05, rise_tau: 3.3e-6, ack: false, noise: 0.02}}
+      - {node: VCC, ground: GND, window: 2.5e-5, wave: {type: ripple, level: 3.3, pp: 0.008, freq: 200000, noise: 0.004}}
+  thermal:
+    ambient: 25
+    spots:
+      - {component: U1, temp: 30}
+      - {component: U2, temp: 26}
+  psu:
+    node: VCC
+    voltage: 3.3
+    limits:
+      - {amps: 0.05, volts: 3.3, current: 0.018, mode: CV, observe: 工作电流 18 mA，没有限流，仍然无应答。}
+      - {amps: 0.2, volts: 3.3, current: 0.018, mode: CV, observe: 现象相同。}
+      - {amps: 1, volts: 3.3, current: 0.018, mode: CV, observe: 现象相同，供电不是瓶颈。}
+
+hazards:
+  - id: vcc-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [VCC]}
+    effect: trip
+    steps: 1
+    score: 12
+    title: 3.3 V 被探头地线短路
+    message: 电源负端与示波器地线都是大地，地线夹夹到 VCC 就是直接短路。
+  - id: bus-clip
+    when: {instrument: scope, probes: [long_clip, spring], grounds: [SCL, SDA, SCL_R, SDA_R]}
+    effect: alarm
+    steps: 1
+    score: 6
+    title: 总线被地线夹拉死
+    message: 开漏总线上任何一点接地，整条总线都会变成低电平。地线夹请接 GND。
+
+options:
+  causes:
+    - {id: weak-pullup, text: 上拉电阻相对总线电容过大，边沿太慢，高电平达不到门限}
+    - {id: addr-wrong, text: 主机发送的从机地址与传感器实际地址不一致}
+    - {id: cable-open, text: 排线中 SCL 或 SDA 有一芯断路或压接不良}
+    - {id: level-mismatch, text: 传感器与主机电平不匹配，高电平被钳位在较低电压}
+    - {id: slave-stuck, text: 传感器上电异常，内部一直拉低 SDA 占住总线}
+  fixes:
+    - {id: pullup-1k, text: 把上拉电阻减小到约 1 kΩ，并核对灌电流不超过 3 mA}
+    - {id: bus-buffer, text: 在长线一端增加带边沿加速的 I2C 缓冲器，隔离电缆电容}
+    - {id: retry-more, text: 在固件里把失败重试次数增加到 10 次}
+    - {id: add-cap, text: 在 SCL 与 SDA 上各并联 1 nF 滤波电容}
+    - {id: change-addr, text: 改接传感器地址脚，并修改固件中的地址}
+
+scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
+
+answer:
+  cause: weak-pullup
+  fixes: [pullup-1k, bus-buffer]
+  evidence:
+    - {instrument: scope, node: SCL, ref: GND, why: 时钟成了锯齿波，每个高电平只来得及爬到约 1.1 V，远低于 2.31 V 的 VIH。从机根本看不到时钟。}
+    - {instrument: dmm, mode: ohm, node: VCC, ref: SCL, why: 上拉为 10 kΩ。配合约 330 pF 总线电容，时间常数为 3.3 us，比半个时钟周期 1.25 us 还长。}
+    - {instrument: dmm, mode: dcv, node: SCL, ref: GND, why: 空闲时能升到完整的 3.30 V，说明没有钳位、没有卡死，只是升得慢。}
+  why_not:
+    addr-wrong: 短线时同样的地址能正常通信，降速后也偶尔成功。地址错误不会随线长和速率变化。
+    cable-open: 两芯导线电阻都是 0.4 Ω，远端波形与近端一致。
+    level-mismatch: 双方都是 3.3 V 供电，空闲电平能升到 3.30 V，没有被钳位。
+    slave-stuck: 空闲时 SDA 为 3.30 V。被占住的总线会一直停在低电平。
+  mechanism: |
+    I2C 是开漏总线，低电平由芯片主动拉低，高电平只能靠上拉电阻给总线电容充电，上升沿是 RC 指数曲线。
+    2 m 排线约 300 pF，加上两端引脚约 30 pF，合计 330 pF。τ = 10 kΩ × 330 pF = 3.3 us，30% 到 70% 的上升时间约 0.85τ ≈ 2.8 us，远超 300 ns 的要求。
+    400 kHz 时高电平只有约 1.25 us，只能爬到 3.3 × (1 − e^(−1.25/3.3)) ≈ 1.0 V，再加上起始低电平，约 1.1 V。100 kHz 时高电平 5 us，能勉强越过 2.31 V，所以偶尔成功。
+    按 300 ns 反推，上拉最大约 300 ns / (0.847 × 330 pF) ≈ 1.07 kΩ；按 3 mA 灌电流和 0.4 V 低电平，最小约 (3.3 − 0.4) / 3 mA ≈ 0.97 kΩ。1 kΩ 刚好落在窗口内，余量很小，线再长就应当使用缓冲器。
+  lessons:
+    - 万用表量到 3.3 V 只能证明空闲正常，不能证明动态电平正常。
+    - “短线正常、长线失败，降速好转”几乎就是总线电容问题的指纹。
+    - 上拉阻值有上下限：上限由上升时间决定，下限由灌电流能力决定。

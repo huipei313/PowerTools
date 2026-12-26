@@ -1,0 +1,39 @@
+# 示例 1：二阶有源低通滤波器（AC，受控并发）
+name: 二阶低通滤波器
+netlist: filter.cir
+timeout_s: 60
+workers: 4
+
+metrics:
+  - {name: f3db, label: 截止频率, unit: Hz, min: 950, max: 1050, margin: 10%}
+  - {name: peak, label: 通带峰值, unit: dB, component: db, max: 0.5, margin_abs: 0.1}
+  - {name: stop, label: 10 kHz 增益, unit: dB, component: db, max: -37, margin_abs: 1}
+
+grid:
+  x: {param: R2, unit: Ω, start: 7k, stop: 21k, num: 13, scale: log}
+  y: {param: C1, unit: F, start: 14n, stop: 34n, num: 11}
+
+mc:
+  samples: 200
+  seed: 1
+  params:
+    - {param: R1, dist: uniform, tol: 1%, nominal: 11k}
+    - {param: R2, dist: uniform, tol: 1%, nominal: 11k}
+    - {param: C1, dist: normal, tol: 5%}
+    - {param: C2, dist: normal, tol: 5%}
+  temperature: {min: -40, max: 85, nominal: 27}
+  corners: auto
+
+optimize:
+  variables:
+    - {param: R1, min: 2k, max: 50k, snap: E96}
+    - {param: R2, min: 2k, max: 50k, snap: E96}
+    - {param: C1, min: 2n, max: 100n, snap: E24}
+    - {param: C2, min: 2n, max: 100n, snap: E24}
+  objectives:
+    - {metric: f3db, goal: target, target: 1k, weight: 100}
+    - {metric: stop, goal: minimize, weight: 0.05}
+  init: lhs
+  init_samples: 40
+  max_evals: 120
+  seed: 1

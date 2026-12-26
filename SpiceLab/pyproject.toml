@@ -4,9 +4,9 @@ version = "0.1.0"
 description = "General-purpose LTspice automation for sweeps, Monte Carlo, ablation, and E24/E96 optimization"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["pyyaml>=6.0.2"]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = ["pytest>=8"]
 
 [project.scripts]
@@ -18,3 +18,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+spicelab = ["assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["ltspice: 需要本机 LTspice 的端到端测试（未安装时自动跳过）"]

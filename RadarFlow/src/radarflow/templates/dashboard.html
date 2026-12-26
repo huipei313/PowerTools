@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}}</title>
+<style>{{CSS}}</style>
+</head>
+<body>
+<header class="masthead">
+  <p class="provenance" id="provenance"></p>
+  <h1 id="title"></h1>
+  <p class="description" id="description"></p>
+  <dl class="tally" id="tally"></dl>
+</header>
+<div class="filters" id="filters" role="search"></div>
+<p class="notice" id="notice" role="status" hidden></p>
+<main id="list"></main>
+<details class="log" id="log"><summary></summary><ul></ul></details>
+<noscript>看板需要启用 JavaScript；也可以查看同目录的 Markdown 报告。</noscript>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>{{JS}}</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+[project]
+name = "debuger"
+version = "0.1.0"
+description = "数据驱动的通用硬件 Debug 交互推理游戏引擎"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "pyyaml>=6"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tools", "tests"]
+addopts = "--basetemp=.pytest_tmp -p no:cacheprovider"

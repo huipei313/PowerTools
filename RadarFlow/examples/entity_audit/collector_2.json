@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "kind": "collect",
+  "topic": "template-entity-audit",
+  "agent": "collector-2",
+  "data_kind": "mock",
+  "records": [
+    {"entity": "entity-a", "field": "official_url", "value": "http://entity-a.example/?utm_source=search",
+     "sources": [{"url": "https://directory.example/entity-a", "title": "目录页（合成）", "quote": "官网 entity-a.example", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-a", "field": "opens_on", "value": "2026年3月1日",
+     "sources": [{"url": "https://directory.example/entity-a", "title": "目录页（合成）", "quote": "3 月 1 日起开放", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-a", "field": "core_metric", "value": "1210 人",
+     "sources": [{"url": "https://directory.example/entity-a/stats", "title": "统计（合成）", "quote": "约 1210 人", "accessed_at": "2026-01-10"}]},
+
+    {"entity": "entity-b", "field": "opens_on", "value": "2026-04-05",
+     "sources": [{"url": "https://directory.example/entity-b", "title": "目录页（合成）", "quote": "4 月 5 日开放", "accessed_at": "2026-01-10"}]},
+    {"entity": "entity-b", "field": "threshold", "value": "个人即可参加",
+     "sources": [{"url": "https://directory.example/entity-b", "title": "目录页（合成）", "quote": "个人即可参加", "accessed_at": "2026-01-10"}]},
+
+    {"entity": "entity-c", "field": "threshold", "value": "无门槛",
+     "sources": [{"url": "https://entity-c.example/rules", "title": "规则（合成）", "quote": "", "accessed_at": "2026-01-10"}]}
+  ]
+}

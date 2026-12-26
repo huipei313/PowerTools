@@ -1,0 +1,58 @@
+# 模式 A：实体深度核验模板。复制本文件，改 topic / fields / entities 即可用于新主题。
+# 所有名称均为占位示例，不对应任何真实对象。
+schema_version: 1
+mode: entity_audit
+
+topic:
+  id: template-entity-audit      # 小写字母、数字、- 和 _；同时用作输出目录名
+  title: 实体核验示例
+  description: 通用占位示例，可替换为公司、比赛、开源项目、供应商等任意对象。
+
+priorities: ["高", "中", "低"]    # 从高到低；实体不写 priority 时取中间项
+
+verification:
+  min_sources: 1                 # 每个字段至少需要几个不同域名的来源
+  require_audit: true            # 未经另一个 Agent 确认的取值一律标“待核对”
+  require_quote: true            # 来源必须附原文摘录
+  allowed_domains: []            # 非空时只接受这些域名（含子域名）
+  blocked_domains: []            # 始终剔除的域名，例如内容农场
+
+fields:
+  - key: official_url
+    label: 官网 URL
+    type: url                    # text | url | number | date
+    hint: 官方主站首页，不要第三方介绍页
+  - key: opens_on
+    label: 开放时间
+    type: date
+    hint: 最近一次开放或报名开始日期，格式 YYYY-MM-DD
+  - key: threshold
+    label: 关键门槛
+    type: text
+    hint: 官方写明的准入条件，尽量摘录原文
+  - key: core_metric
+    label: 核心指标
+    type: number
+    required: false              # 非必填字段待核对时，实体仍可为“已核验”
+    min_sources: 2
+    tolerance_pct: 2             # 相差 2% 以内视为一致
+    hint: 数值加单位，例如 1200 人
+
+entities:
+  - id: entity-a
+    name: 示例实体 A
+    priority: 高
+    tags: ["示例", "类别一"]
+  - id: entity-b
+    name: 示例实体 B
+    priority: 中
+    tags: ["示例", "类别二"]
+    note: 可在此写检索提示，例如别名或所属领域
+  - id: entity-c
+    name: 示例实体 C
+    priority: 低
+
+output:
+  formats: [markdown, html, feishu_card, feishu_bitable]
+  bitable_columns:               # 可选：内部列名 -> 你的多维表格列名
+    _name: 实体名称

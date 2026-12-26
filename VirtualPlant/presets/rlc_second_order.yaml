@@ -1,0 +1,47 @@
+# 通用二阶 RLC 示例：关闭“闭环”可直接观察固有振荡，打开后用 PID 抑制。
+title: 通用二阶 RLC
+description: 串联 RLC 的阶跃响应与 PID 控制，谐振约 1.6 kHz。时间按 1/10 慢放。
+
+plant: {type: rlc_series}
+sim: {dt: 5.0e-6, time_scale: 0.1, sample_every: 2, seed: 1}
+
+params:
+  vset:        {label: 设定电压, value: 5, min: -10, max: 10, step: 0.1, unit: V, group: 设定}
+  closed_loop: {label: 闭环控制, value: false, group: 设定}
+  r:           {label: 串联电阻 R, value: 4, min: 0.1, max: 200, unit: Ω, log: true, group: 对象}
+  l:           {label: 电感 L, value: 1.0e-3, min: 0.1e-3, max: 10.0e-3, unit: H, log: true, group: 对象}
+  c:           {label: 电容 C, value: 10.0e-6, min: 1.0e-6, max: 100.0e-6, unit: F, log: true, group: 对象}
+  r_load:      {label: 负载电阻, value: 1000, min: 10, max: 100000, unit: Ω, log: true, group: 对象}
+  kp:          {label: Kp, value: 0.5, min: 0, max: 5, step: 0.01, group: 环路}
+  ki:          {label: Ki, value: 2000, min: 0, max: 20000, step: 10, group: 环路}
+  kd:          {label: Kd, value: 1.5e-4, min: 0, max: 1.0e-3, step: 1.0e-6, group: 环路}
+
+sensors:
+  v_meas: {source: v_c, noise: 0.002}
+
+controllers:
+  - {id: pid, setpoint: vset, feedback: v_meas, output: drive_cmd, closed_loop: closed_loop,
+     kp: kp, ki: ki, kd: kd, tf: 2.0e-5, min: -15, max: 15, period: 2.0e-5}
+
+inputs: {v_in: drive_cmd}
+
+protections:
+  - {id: ovp, label: 过压保护, signal: v_meas, op: ">", threshold: 14, delay: 5.0e-5}
+
+faults:
+  - {id: square, label: 方波激励 -5 V, type: overload, target: vset, value: -5,
+     pulse: {period: 1.0e-2, duty: 0.5}, description: 让设定值周期性跳变以反复观察阶跃响应}
+  - {id: c_drift, label: 电容漂移至 50%, type: param_drift, target: c, value: 0.5, ramp: 1.0e-2}
+  - {id: r_drop, label: 阻尼电阻降至 25%, type: param_drift, target: r, value: 0.25}
+  - {id: sense_open, label: 采样断线, type: sensor_open, target: v_meas}
+  - {id: noise, label: 采样噪声, type: sensor_noise, target: v_meas, value: 0.1}
+  - {id: ov_latch, label: 过压锁存, type: trip, target: ovp}
+  - {id: web_loss, label: 网页波形丢包 20%, type: comm_loss, target: web, probability: 0.2}
+
+roles: {voltage_set: vset, voltage: v_meas, current: i_l, load: r_load}
+
+channels:
+  - {signal: v_c, label: 电容电压, unit: V, per_div: 2, position: -2}
+  - {signal: vset, label: 设定电压, unit: V, per_div: 2, position: -2}
+  - {signal: i_l, label: 电感电流, unit: A, per_div: 0.5, position: 0}
+  - {signal: v_drive, label: 驱动电压, unit: V, per_div: 5, position: -2, visible: false}

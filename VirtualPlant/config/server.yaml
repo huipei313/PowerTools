@@ -1,0 +1,28 @@
+# 监听地址：默认只允许本机访问；远程联调用 --host 覆盖，或改成 0.0.0.0 / 本机 Tailscale IP。
+host: 127.0.0.1
+default_preset: buck_sync
+presets: ../presets
+
+# name 同时是 comm_loss 故障的 target；type 可写内置短名，或 "文件.py:类"（相对本文件）。
+protocols:
+  - name: web
+    type: web
+    options: {port: 8765}
+
+  - name: vofa_tcp
+    type: vofa
+    options: {transport: tcp, port: 1347, frame: justfloat, max_rate_hz: 1000, uplink: key_value}
+
+  - name: vofa_udp
+    type: vofa
+    options: {transport: udp, port: 1346, frame: firewater, max_rate_hz: 200, targets: []}
+
+  - name: scpi
+    type: scpi
+    options: {port: 5025, map: scpi_map.yaml}
+
+  # 自定义协议插件示例，改为 enabled: true 即可启用。
+  - name: line_tuner
+    type: ../examples/protocol_plugin/line_tuner.py:LineTuner
+    enabled: false
+    options: {port: 9100}

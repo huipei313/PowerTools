@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "kind": "radar",
+  "topic": "template-daily-radar",
+  "agent": "collector-source-a",
+  "data_kind": "mock",
+  "records": [
+    {"source": "source-a", "title": "示例框架 2.0 正式发布", "url": "https://source-a.example/news/framework-2?utm_source=rss",
+     "published_at": "2026-01-09", "summary": "新增离线模式，移除两个旧接口，升级前需检查配置。"},
+    {"source": "source-a", "title": "示例组件安全更新", "url": "https://source-a.example/news/security-fix",
+     "published_at": "2026-01-10", "summary": "修复一处输入校验漏洞，建议所有用户升级。"},
+    {"source": "source-a", "title": "示例工具 1.4 发布", "url": "https://source-a.example/news/tool-1-4",
+     "published_at": "2026-01-08", "summary": "此条已在历史中，应被去重。"},
+    {"source": "source-a", "title": "示例团队招聘工程师，同步发布新办公室", "url": "https://source-a.example/news/jobs",
+     "published_at": "2026-01-09", "summary": "应被排除规则过滤。"},
+    {"source": "source-a", "title": "示例框架 1.0 发布回顾", "url": "https://source-a.example/news/framework-1",
+     "published_at": "2025-06-01", "summary": "应因过旧被过滤。"},
+    {"source": "source-a", "title": "站外转载：示例发布", "url": "https://elsewhere.example/post",
+     "published_at": "2026-01-09", "summary": "应因域名不符被过滤。"}
+  ]
+}

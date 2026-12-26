@@ -1,0 +1,49 @@
+# 模式 B：周期资讯雷达模板。使用前把 sources 换成真实网址（占位网址会被 radarflow plan 拒绝）。
+schema_version: 1
+mode: daily_radar
+
+topic:
+  id: template-daily-radar
+  title: 资讯雷达示例
+  description: 通用占位示例，可替换为技术动态、赛事通知、开源项目发布等。
+
+sources:
+  - id: source-a
+    name: 示例来源 A
+    url: https://source-a.example/news
+    domains: [source-a.example]  # 可选：只接受这些域名的原文链接
+  - id: source-b
+    name: 示例来源 B
+    url: https://source-b.example/blog
+
+keywords:                        # 至少命中一组才入选；标签取命中组中权重最高者
+  - tag: 发布
+    any: ["发布", "上线", "release"]
+    weight: 3
+  - tag: 安全
+    any: ["漏洞", "安全更新", "CVE"]
+    weight: 5
+  - tag: 活动
+    any: ["报名", "征集", "大会"]
+    weight: 1
+
+exclude:
+  keywords: ["招聘", "优惠券"]
+  domains: []
+  title_regex: ["^广告[:：]"]
+
+verification:
+  require_audit: false           # true 时，未经审核确认的要点显示为“待核对”
+
+dedup:
+  history_days: 30               # 多少天内推送过的不再重复
+  title_similarity: 0.9          # 标题相似度阈值；数字不同的标题不会被视为重复
+
+limits:
+  max_items: 5
+  max_per_source: 3
+  max_age_days: 7
+  summary_max_chars: 80
+
+output:
+  formats: [markdown, html, feishu_card, feishu_bitable]

@@ -1,0 +1,30 @@
+{
+  "schema": "loopplay/1",
+  "name": "自定义 Z 域 · 零极点输入",
+  "description": "fs=10 kHz 的离散对象，配 Tustin 离散化 PI 与 1 拍延迟。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "custom",
+    "params": {
+      "domain": "z",
+      "input": "zpk",
+      "zeros": "-0.9",
+      "poles": "0.95, 0.8",
+      "gain": "0.005",
+      "fs": 10000.0
+    }
+  },
+  "compensator": {
+    "type": "pi",
+    "form": "gain",
+    "params": {
+      "Kp": 0.6,
+      "Ki": 300
+    }
+  },
+  "digital": {
+    "enabled": true,
+    "fs": 10000.0,
+    "delay": 1
+  }
+}

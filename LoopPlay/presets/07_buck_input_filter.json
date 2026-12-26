@@ -1,0 +1,41 @@
+{
+  "schema": "loopplay/1",
+  "name": "Buck · 输入滤波器不稳定演示",
+  "description": "欠阻尼 LC 输入滤波器触发 Middlebrook 告警；打开 Rd-Cd 阻尼可恢复。",
+  "dataSource": "理论计算",
+  "topology": {
+    "type": "buck",
+    "params": {
+      "Vin": 12,
+      "Vout": 3.3,
+      "Iout": 10,
+      "L": 4.7e-06,
+      "Co": 0.00015,
+      "rL": 0.012,
+      "rC": 0.004,
+      "fsw": 500000.0,
+      "Vm": 1
+    }
+  },
+  "compensator": {
+    "type": "type3",
+    "form": "pz",
+    "params": {
+      "fi": 1200,
+      "fz1": 4000,
+      "fz2": 6000,
+      "fp1": 250000.0,
+      "fp2": 250000.0
+    }
+  },
+  "filter": {
+    "enabled": true,
+    "stages": "1",
+    "L1": 4.7e-06,
+    "C1": 1e-05,
+    "r1": 0.005,
+    "damping": false,
+    "Rd": 0.6,
+    "Cd": 6.8e-05
+  }
+}
