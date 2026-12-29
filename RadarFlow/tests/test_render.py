@@ -127,3 +127,20 @@ def test_bitable_columns_and_batches(entity_config, monkeypatch):
     fields = preview["payloads"][0]["records"][0]["fields"]
     assert fields["对象"] == "实体一" and fields["门槛"] == "两人" and fields["官网"] == "待核对"
     assert all(isinstance(v, str) for v in fields.values())
+
+
+def test_markdown_summary_cannot_turn_the_title_into_a_heading(radar_config):
+    assert "\n\\===  \n" in markdown.render_radar(run_radar(radar_config, [item(summary="===")]))
+
+
+def test_feishu_card_title_marks_mock_data_only(radar_config):
+    def title(kind, url):
+        preview = feishu.card(run_radar(radar_config, [item(url=url)], data_kind=kind))
+        return preview["payload"]["card"]["header"]["title"]["content"]
+    assert title("mock", "https://s1.example/a") == "【MOCK】测试雷达"
+    assert title("web", "https://real-site.com/a") == "测试雷达"
+
+
+def test_feishu_card_explains_pending_fields(entity_config):
+    preview = feishu.card(merge(entity_config, {"c1": [claim("两人", "https://a.example/")]}))
+    assert "门槛：待核对（尚未经过交叉审核）" in json.dumps(preview, ensure_ascii=False)

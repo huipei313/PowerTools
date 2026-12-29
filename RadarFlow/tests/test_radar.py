@@ -2,10 +2,12 @@ import json
 from datetime import timedelta
 
 import pytest
-from conftest import TODAY, dropped, item, run_radar
+from conftest import TODAY, document, dropped, item, run_radar
 
 from radarflow import PENDING, RadarError
-from radarflow.radar import History, matches_keyword, similar_titles
+from radarflow.config import parse_topic
+from radarflow.radar import History, build, matches_keyword, similar_titles
+from radarflow.render import markdown
 from radarflow.urls import canonical_key, safe_url
 
 
@@ -65,12 +67,12 @@ def test_history_roundtrip_window_and_dry_run(radar_config, tmp_path):
     history = History("t", path)
     first = run_radar(radar_config, [item()], history=history)
     assert not path.exists()
-    history.commit(first["cards"], TODAY, 30)
+    history.commit(first["cards"], TODAY, 30, "mock")
     assert dropped(run_radar(radar_config, [item()], history=History("t", path))) == ["seen_before"]
     renamed = item(url="https://s2.example/z", source="s2")
     assert dropped(run_radar(radar_config, [renamed], history=History("t", path))) == ["seen_before"]
 
-    History("t", path).commit([], TODAY + timedelta(days=31), 30)
+    History("t", path).commit([], TODAY + timedelta(days=31), 30, "mock")
     assert json.loads(path.read_text(encoding="utf-8"))["entries"] == []
 
 
@@ -105,7 +107,8 @@ def test_placeholder_links_are_not_real_sources(radar_config):
 
 @pytest.mark.parametrize("text,keyword,hit", [
     ("New AI tool", "ai", True), ("maintain", "AI", False), ("ＡＩ工具", "AI", True), ("新版发布了", "发布", True),
-    ("C++ 指南", "C++", True), ("发布AI模型", "AI", True)])
+    ("C++ 指南", "C++", True), ("发布AI模型", "AI", True),
+    ("STM32H7 新品", "STM32", True), ("GPT5 发布", "GPT", True), ("15G 流量", "5G", False), ("GPT45", "GPT4", False)])
 def test_keyword_matching(text, keyword, hit):
     assert matches_keyword(text, keyword) is hit
 
@@ -118,3 +121,75 @@ def test_canonical_key():
 
 def test_safe_url_quotes_markup():
     assert safe_url('https://a.com/"><b>') == "https://a.com/%22%3E%3Cb%3E"
+
+
+def test_collector_cannot_audit_its_own_item(radar_config):
+    radar_config["verification"] = {"require_audit": True}
+    topic = parse_topic(radar_config)
+    docs = [document(topic, "radar", "same", [item()]),
+            document(topic, "audit", "same", [{"url": "https://s1.example/a", "verdict": "confirmed"}])]
+    result = build(topic, docs, "now", TODAY, History("t", None))
+    assert result["cards"][0]["summary"] == PENDING and "自己提交" in result["ignored_audits"][0]
+
+
+def test_ignored_audits_are_reported(radar_config):
+    url = "https://s1.example/a"
+    result = run_radar(radar_config, [item()], [
+        {"url": url, "verdict": "reject"}, {"url": url + "-typo", "verdict": "rejected"}, {"verdict": "rejected"}, 7])
+    assert len(result["ignored_audits"]) == 4 and len(result["cards"]) == 1
+    text = markdown.render_radar(result)
+    assert "被忽略的审核记录" in text and "verdict 无效" in text and "不在采集结果中" in text
+
+
+@pytest.mark.parametrize("value,code", [
+    ("2025年6月1日", "too_old"), ("2025/06/01", "too_old"), ("2026年1月9日", None), ("2026-01", None)])
+def test_common_date_formats(radar_config, value, code):
+    result = run_radar(radar_config, [item(published_at=value)])
+    assert dropped(result) == ([code] if code else [])
+    if code is None:
+        assert result["cards"][0]["published_at"] == ("2026-01-09" if "9" in value else PENDING)
+
+
+def test_chinese_ordinals_are_not_duplicates():
+    assert not similar_titles("示例开源大会线上分享活动第一期报名", "示例开源大会线上分享活动第二期报名", 0.5)
+    assert similar_titles("示例工具 ２.0 发布", "示例工具 2.0 发布！", 0.9)
+
+
+def test_mock_history_never_hides_real_items(radar_config, tmp_path):
+    path = tmp_path / "h.json"
+    History("t", path).commit(run_radar(radar_config, [item()])["cards"], TODAY, 30, "mock")
+    real = run_radar(radar_config, [item(url="https://real-site.com/a")], history=History("t", path), data_kind="web")
+    assert len(real["cards"]) == 1
+
+
+def test_duplicate_with_a_summary_wins(radar_config):
+    result = run_radar(radar_config, [
+        item("示例框架正式发布", summary=""),
+        item("示例框架正式发布！", "https://s2.example/b", "s2", published_at="2026-01-08", summary="有内容的要点")])
+    assert [c["summary"] for c in result["cards"]] == ["有内容的要点"] and dropped(result) == ["duplicate"]
+
+
+def test_split_audit_is_dropped_with_both_reasons(radar_config):
+    topic, url = parse_topic(radar_config), "https://s1.example/a"
+    docs = [document(topic, "radar", "c", [item()]),
+            document(topic, "audit", "x1", [{"url": url, "verdict": "confirmed", "reason": "属实"}]),
+            document(topic, "audit", "x2", [{"url": url, "verdict": "rejected", "reason": "过期"}])]
+    entry = build(topic, docs, "now", TODAY, History("t", None))["dropped"][0]
+    assert (entry["code"], entry["detail"]) == ("audit_split", "x1 确认：属实；x2 否决：过期")
+
+
+@pytest.mark.parametrize("value,code", [
+    ("Sun, 01 Jun 2025 08:00:00 GMT", "too_old"), ("Fri, 09 Jan 2026 08:00:00 +0800", None)])
+def test_rss_dates(radar_config, value, code):
+    result = run_radar(radar_config, [item(published_at=value)])
+    assert dropped(result) == ([code] if code else [])
+    assert code or result["cards"][0]["published_at"] == "2026-01-09"
+
+
+def test_story_cut_by_source_limit_survives_through_another_source(radar_config):
+    radar_config["limits"] = {"max_per_source": 1}
+    radar_config["keywords"].append({"tag": "重", "any": ["重磅"], "weight": 9})
+    result = run_radar(radar_config, [
+        item("重磅消息发布", "https://s1.example/1"), item("示例框架正式发布", "https://s1.example/2"),
+        item("示例框架正式发布！", "https://s2.example/3", "s2", published_at="2026-01-08")])
+    assert [c["source"] for c in result["cards"]] == ["来源一", "来源二"] and dropped(result) == ["over_limit"]

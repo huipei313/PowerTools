@@ -2,6 +2,6 @@
   "schema_version": 1,
   "topic": "template-daily-radar",
   "entries": [
-    {"key": "source-a.example/news/tool-1-4", "title": "示例工具 1.4 发布", "date": "2026-01-08"}
+    {"key": "source-a.example/news/tool-1-4", "title": "示例工具 1.4 发布", "date": "2026-01-08", "data_kind": "mock"}
   ]
 }

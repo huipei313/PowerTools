@@ -31,7 +31,10 @@ def _entity_blocks(result: dict) -> list[list[dict]]:
     blocks = []
     for entity in result["entities"]:
         lines = [f"{entity['name']}（{entity['priority']}）· {STATUS_LABELS[entity['status']]}"]
-        lines += [f"{f['label']}：{entity['fields'][f['key']]['value']}" for f in result["fields"]]
+        for f in result["fields"]:
+            cell = entity["fields"][f["key"]]
+            reason = f"（{'；'.join(cell['reasons'])}）" if cell["reasons"] else ""
+            lines.append(f"{f['label']}：{cell['value']}{reason}")
         blocks.append([{"tag": "div", "text": _plain("\n".join(lines))}, {"tag": "hr"}])
     return blocks
 
@@ -53,6 +56,8 @@ def card(result: dict) -> dict:
     is_entity = result["mode"] == "entity_audit"
     blocks = _entity_blocks(result) if is_entity else _radar_blocks(result)
     s = result["summary"]
+    # Chat lists show only the title, so demo data must be recognisable there too.
+    title = ("【MOCK】" if result["data_kind"] == "mock" else "") + result["topic"]["title"]
     intro = (f"已核验 {s['verified']} / {s['cells']} 个字段，{PENDING} {s['pending']}" if is_entity
              else f"候选 {s['candidates']} 条，入选 {s['cards']} 条")
 
@@ -65,7 +70,7 @@ def card(result: dict) -> dict:
             _plain(f"{DATA_LABELS[result['data_kind']]} · {result['generated_at']}")]})
         return {"msg_type": "interactive", "card": {
             "config": {"wide_screen_mode": True},
-            "header": {"title": _plain(result["topic"]["title"]),
+            "header": {"title": _plain(title),
                        "template": "grey" if result["data_kind"] == "mock" else "blue"},
             "elements": elements}}
 

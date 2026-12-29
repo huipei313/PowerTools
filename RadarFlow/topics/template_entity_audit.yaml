@@ -35,7 +35,7 @@ fields:
     type: number
     required: false              # 非必填字段待核对时，实体仍可为“已核验”
     min_sources: 2
-    tolerance_pct: 2             # 相差 2% 以内视为一致
+    tolerance_pct: 2             # 与同组最小值相差 2% 以内视为一致
     hint: 数值加单位，例如 1200 人
 
 entities:

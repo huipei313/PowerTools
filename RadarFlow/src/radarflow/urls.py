@@ -17,6 +17,17 @@ class UrlError(ValueError):
     pass
 
 
+def domain_name(raw: str) -> str:
+    """Lower-case ASCII form of a public domain name; raises UrlError for IP addresses and bad names."""
+    try:
+        host = raw.rstrip(".").lower().encode("idna").decode("ascii")
+    except UnicodeError:
+        raise UrlError("URL 域名无效") from None
+    if not re.fullmatch(r"(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", host):
+        raise UrlError("URL 域名无效")
+    return host
+
+
 def host_matches(host: str, domains) -> bool:
     return any(host == d or host.endswith("." + d) for d in domains)
 
@@ -54,12 +65,7 @@ def safe_url(raw: object, *, allow_reserved: bool = False) -> str:
         pass
     else:
         raise UrlError("IP 地址不作为公开来源")
-    try:
-        host = host.encode("idna").decode("ascii")
-    except UnicodeError:
-        raise UrlError("URL 域名无效") from None
-    if not re.fullmatch(r"(?:[a-z0-9_](?:[a-z0-9_-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", host):
-        raise UrlError("URL 域名无效")
+    host = domain_name(host)
     if is_reserved_host(host) and not allow_reserved:
         raise UrlError("保留/示例域名不能作为真实来源")
     keep = "/:@!$&'()*+,;=%~-._"
