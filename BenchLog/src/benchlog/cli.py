@@ -14,7 +14,8 @@ from . import BenchLogError
 from .baseline import load_baselines
 from .plan import SOURCE_LABELS, Plan, load_plan
 from .records import (
-    IMAGE_KINDS, ImageUpload, RecordError, Submission, build_record, default_workspace, load_records, save_record,
+    IMAGE_KINDS, ImageUpload, RecordError, Submission, build_record, default_workspace, discard_record, load_records,
+    save_record,
 )
 from .report import ai_prompt, collect, generate_report
 from .server import BenchServer, submission_from_json
@@ -36,11 +37,17 @@ def _image_argument(text: str) -> ImageUpload:
     return _read_image(Path(text), "other")
 
 
-def _reading_argument(text: str) -> tuple[str, str]:
-    key, separator, value = text.partition("=")
-    if not separator:
-        raise RecordError(f"--set 的格式应为 字段=数值：{text}")
-    return key.strip(), value
+def _reading_arguments(texts: list[str]) -> dict[str, str]:
+    readings: dict[str, str] = {}
+    for text in texts:
+        key, separator, value = text.partition("=")
+        key = key.strip()
+        if not separator:
+            raise RecordError(f"--set 的格式应为 字段=数值：{text}")
+        if key in readings:
+            raise RecordError(f"--set 重复指定了 {key}")
+        readings[key] = value
+    return readings
 
 
 def cmd_validate(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
@@ -55,7 +62,7 @@ def cmd_validate(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
 def cmd_add(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
     sub = Submission(
         condition=args.condition, source_type=args.source_type,
-        readings=dict(_reading_argument(t) for t in args.set),
+        readings=_reading_arguments(args.set),
         images=[_image_argument(t) for t in args.image],
         tags=args.tag, notes=args.notes, test_date=args.date,
     )
@@ -70,8 +77,17 @@ def cmd_import(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
             build_record(plan, sub, now)
         except RecordError as exc:
             raise RecordError(f"第 {number} 条记录无效，未导入任何记录", exc.details) from exc
-    for sub in submissions:
-        _print_saved(save_record(plan, workspace, sub))
+    saved = []
+    try:
+        for sub in submissions:
+            saved.append(save_record(plan, workspace, sub))
+    except BaseException:
+        for record in saved:
+            discard_record(workspace, record)
+        print("导入中断，本次已写入的记录已全部撤销，可以直接重试", file=sys.stderr)
+        raise
+    for record in saved:
+        _print_saved(record)
 
 
 def load_submissions(path: Path) -> list[Submission]:
@@ -80,9 +96,12 @@ def load_submissions(path: Path) -> list[Submission]:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
         items = data["records"]
         submissions = []
-        for item in items:
-            images = [_read_image(path.parent / i["path"], i.get("kind", "other")) for i in item.pop("images", [])]
-            submissions.append(submission_from_json(item, images))
+        for number, item in enumerate(items, start=1):
+            try:
+                images = [_read_image(path.parent / i["path"], str(i.get("kind", "other"))) for i in item.pop("images", [])]
+                submissions.append(submission_from_json(item, images))
+            except RecordError as exc:
+                raise RecordError(f"第 {number} 条记录无效，未导入任何记录", [exc.message, *exc.details]) from exc
         return submissions
     except OSError as exc:
         raise RecordError(f"无法读取导入文件：{path}（{exc.strerror}）") from exc
@@ -115,7 +134,16 @@ def cmd_report(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
 
 
 def cmd_prompt(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
-    print(ai_prompt(collect(plan, workspace, args.source_type, args.record)), end="")
+    text = ai_prompt(collect(plan, workspace, args.source_type, args.record))
+    if args.out is None:
+        print(text, end="")
+        return
+    try:
+        with args.out.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    except FileExistsError as exc:
+        raise BenchLogError(f"文件已存在，未覆盖：{args.out}") from exc
+    print(f"提示词已写入：{args.out}")
 
 
 def _is_loopback(host: str) -> bool:
@@ -129,6 +157,8 @@ def cmd_serve(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
     code = os.environ.get(ACCESS_CODE_ENV) or None
     try:
         server = BenchServer((args.host, args.port), plan, workspace, code, args.allow_host)
+    except OverflowError as exc:
+        raise BenchLogError("端口必须在 0 到 65535 之间") from exc
     except OSError as exc:
         raise BenchLogError(f"无法监听 {args.host}:{args.port}（{exc.strerror}）；端口可能已被占用，可用 --port 更换") from exc
     with server:
@@ -148,6 +178,7 @@ def cmd_serve(plan: Plan, workspace: Path, args: argparse.Namespace) -> None:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="benchlog", description="硬件测试归档与对比报告工具")
+    parser.add_argument("--version", action="version", version="benchlog 0.1.0")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def add(name: str, handler, help_text: str) -> argparse.ArgumentParser:
@@ -179,6 +210,7 @@ def _parser() -> argparse.ArgumentParser:
 
     command = add("prompt", cmd_prompt, "输出 AI 看图排错 Prompt")
     command.add_argument("--record", help="只包含指定记录")
+    command.add_argument("--out", type=Path, help="写入 UTF-8 文件（重定向会丢失 µ、² 等字符）")
     command.add_argument("--source-type", action="append", choices=SOURCE_LABELS)
 
     command = add("serve", cmd_serve, "启动录入网页")
@@ -199,5 +231,8 @@ def main(argv: list[str] | None = None) -> int:
         args.handler(plan, workspace, args)
     except BenchLogError as exc:
         print(f"错误：{exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"错误：文件操作失败：{exc.filename or ''}（{exc.strerror or exc}）", file=sys.stderr)
         return 1
     return 0

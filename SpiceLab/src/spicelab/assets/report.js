@@ -225,7 +225,11 @@ function heatmap(m) {
       rect.setAttribute("fill-opacity", status === "safe" ? 0.28 : 0.4);
     }
     g.append(rect);
-    const number = fmt(value, "", 3);
+    const number = value === null || value === undefined ? "—"
+      : SI_UNITS.has(m.unit) ? fmt(value, "", 3)
+      : Math.abs(value) < 5e-5 ? "0"
+      : Math.abs(value) < 0.001 ? value.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")
+      : String(Number(value.toPrecision(3)));
     const glyph = state.view === "value" && status === "safe" ? "" : STATUS[status].glyph;
     const label = cw > (number.length + 2) * 7.5 ? `${glyph} ${number}`.trim() : cw > 13 ? glyph : "";
     if (label && ch >= 16) g.append(svg("text", { x: x + cw / 2, y: y + ch / 2 + 4, "text-anchor": "middle", style: `fill:${ink};pointer-events:none` }, label));
@@ -328,6 +332,8 @@ function histogram(m) {
 function mcView(m) {
   const s = result.metrics[m.name];
   const cornerRows = [["最小角", s.corner_min], ["最大角", s.corner_max]].filter(([, i]) => i !== null).map(([name, i]) => ({ name, r: byIndex.get(i) }));
+  const corners = result.corners.map((i) => byIndex.get(i));
+  const badCorners = corners.filter((r) => ["fail", "error"].includes(r.statuses[m.name])).length;
   const [lo, hi] = result.yield_ci95;
   const stats = [["标称值", s.nominal], ["均值", s.mean], ["标准差", s.stdev], ["最小值", s.min], ...Object.entries(s.quantiles), ["最大值", s.max]].map(([label, value]) => ({ label, value }));
   const params = result.spreads.map((p) => p.param);
@@ -336,7 +342,8 @@ function mcView(m) {
       tile("总良率", pct(result.yield), `95% 置信区间 ${pct(lo)} ~ ${pct(hi)}`),
       tile(`${m.label} 良率`, pct(s.yield), limitsText(m)),
       tile("样本数", String(result.samples.length), `随机种子 ${result.seed}，无效 ${s.failed_runs}`),
-      tile("最坏角范围", cornerRows.length ? `${fmt(cornerRows[0].r.metrics[m.name], "", 3)} ~ ${fmt(cornerRows[1].r.metrics[m.name], m.unit, 3)}` : "未启用", { full: "全组合", sensitivity: "灵敏度法", off: "" }[result.corner_method])),
+      tile("最坏角范围", cornerRows.length ? cornerRows.map(({ r }) => fmt(r.metrics[m.name], m.unit, 3)).join(" ~ ") : corners.length ? "无有效数据" : "未启用",
+        corners.length ? `${{ full: "全组合", sensitivity: "灵敏度法" }[result.corner_method]} ${corners.length} 个角，${badCorners} 个越限或无效` : "")),
     chartCard(`${m.label} 分布`, `${s.count} 个有效样本 · ${meta.source}`, ...histogram(m).filter(Boolean)),
     tableCard("统计与分位值", m.label, [
       { label: "统计量", text: true, get: (r) => r.label },
@@ -387,7 +394,7 @@ function ablationView(m) {
       tile("理想模型", fmt(data.ideal, m.unit), "全部非理想项关闭"),
       tile("影响最大", zero ? "无" : top.factor, zero ? "" : `占 ${pct(top.share)}`),
       tile("交互作用", data.interaction === null ? "—" : signed(data.interaction, m.unit), "总差距中不能由单因素相加解释的部分")),
-    chartCard(`各因素对 ${m.label} 的影响`, `按逐一关闭的影响绝对值排序，正值表示该因素使指标升高 · ${meta.source}`, ...contributionBars(m, data)),
+    chartCard(`各因素对 ${m.label} 的影响`, `按逐一关闭的影响绝对值排序，正值表示该因素使指标升高；远小于指标本身的影响可能只是数值误差，请减小步长复核 · ${meta.source}`, ...contributionBars(m, data)),
     tableCard("贡献明细", m.label, [
       { label: "因素", text: true, get: (r) => r.factor },
       { label: "逐一关闭影响", get: (r) => r.leave_one_out, show: (r) => signed(r.leave_one_out, m.unit) },

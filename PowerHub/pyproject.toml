@@ -1,0 +1,40 @@
+[project]
+name = "powerhub"
+version = "0.1.0"
+description = "Unified subdomain-routed local/LAN/tunnel web platform for all PowerTools utilities"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.12",
+    "multidict>=6",
+    "pyyaml>=6.0.2",
+    "bomguard",
+    "benchlog",
+    "virtualplant",
+    "radarflow",
+    "spicelab",
+]
+
+[tool.uv.sources]
+bomguard = { path = "../BOMGuard", editable = true }
+benchlog = { path = "../BenchLog", editable = true }
+virtualplant = { path = "../VirtualPlant", editable = true }
+radarflow = { path = "../RadarFlow", editable = true }
+spicelab = { path = "../SpiceLab", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[project.scripts]
+powerhub = "powerhub.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

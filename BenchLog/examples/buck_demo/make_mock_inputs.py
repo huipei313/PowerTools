@@ -148,7 +148,8 @@ def main() -> None:
             records.append({
                 "condition": condition_id(vin, io), "source_type": "mock_demo", "test_date": "2026-01-15",
                 "readings": {"Vin": vin, "Iin": iin, "Vout": vout, "Iout": io, "Vpp": vpp, "dT": rise,
-                             "t_dead": 40, "probe": probe},
+                             "t_dead": 40, "probe": probe, "dut": "DEMO-01",
+                             "instruments": "虚构示波器、虚构电子负载"},
                 "tags": ["常温", *tags], "notes": notes, "images": images,
             })
 

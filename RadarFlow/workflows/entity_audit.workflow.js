@@ -13,7 +13,8 @@ const plan = typeof args === 'string' ? JSON.parse(args) : args
 if (!plan || plan.mode !== 'entity_audit' || !Array.isArray(plan.entities)) {
   throw new Error('args 应为 radarflow plan 对 entity_audit 主题的输出')
 }
-const BATCH_SIZE = plan.batch_size || 5
+const BATCH_SIZE = plan.batch_size ?? 5
+if (!Number.isInteger(BATCH_SIZE) || BATCH_SIZE < 1) throw new Error('batch_size 应为正整数')
 const COLLECTORS = ['collector-1', 'collector-2']
 const ANGLES = {
   'collector-1': '优先从官方网站、官方公告和官方文档入手。',

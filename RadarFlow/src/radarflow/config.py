@@ -10,14 +10,13 @@ from typing import Any
 import yaml
 
 from radarflow import RadarError
-from radarflow.secrets import contains_secret
-from radarflow.urls import UrlError, safe_url
+from radarflow.secrets import redact_tree
+from radarflow.urls import UrlError, domain_name, safe_url
 
 MODES = ("entity_audit", "daily_radar")
 FORMATS = ("markdown", "html", "feishu_card", "feishu_bitable")
 FIELD_TYPES = ("text", "url", "number", "date")
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
-_DOMAIN = re.compile(r"(?:[a-z0-9_-]+\.)+[a-z0-9-]+")
 _MISSING = object()
 
 
@@ -199,10 +198,11 @@ class _Node:
         return tuple(v.strip() for v in value)
 
     def domains(self, key: str) -> tuple[str, ...]:
-        values = tuple(v.lower().removeprefix("www.") for v in self.strings(key))
-        if not all(_DOMAIN.fullmatch(v) for v in values):
-            self.error(key, "只写域名，例如 docs.vendor.com（不含 https:// 和路径）")
-        return values
+        try:
+            return tuple(domain_name(v).removeprefix("www.") for v in self.strings(key))
+        except UrlError:
+            self.error(key, "只写域名，例如 docs.vendor.com（不含 https:// 和路径，不支持 IP 地址）")
+            return ()
 
     def child(self, key: str) -> "_Node":
         return _Node(self._take(key, {}), self._at(key), self.errors)
@@ -319,17 +319,10 @@ def _daily_radar(root: _Node, errors: list[str]) -> dict[str, Any]:
     return dict(sources=tuple(sources), keywords=tuple(keywords), rules=rules)
 
 
-def _has_secret(value: Any) -> bool:
-    if isinstance(value, dict):
-        return any(_has_secret(k) or _has_secret(v) for k, v in value.items())
-    if isinstance(value, list):
-        return any(map(_has_secret, value))
-    return isinstance(value, str) and contains_secret(value)
-
-
 def parse_topic(data: Any) -> Topic:
     errors: list[str] = []
-    if _has_secret(data):
+    data, secrets = redact_tree(data)
+    if secrets:
         raise RadarError("配置中检测到疑似凭据（Webhook / Token / Key）。请移除：主题配置不得包含任何密钥。")
     root = _Node(data, "", errors)
     root.number("schema_version", 1, 1, 1)
@@ -384,3 +377,5 @@ def load_topic(path: Path) -> Topic:
         return parse_topic(data)
     except RadarError as exc:
         raise RadarError(*(f"{path.name}: {m}" for m in exc.messages)) from None
+    except RecursionError:
+        raise RadarError(f"{path.name}: YAML 嵌套过深或循环引用") from None

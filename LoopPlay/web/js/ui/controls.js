@@ -32,22 +32,23 @@
     return f.unit ? n + ' ' + f.unit : n;
   }
 
-  /** 渲染字段组，返回 {refresh, lock}；params 会被就地修改。 */
-  function fields(box, list, params, onChange) {
+  /** 渲染字段组，返回 {refresh, visibility, lock}；params 会被就地修改，cfg 为整份方案，供 when 判断跨组条件。 */
+  function fields(box, list, params, onChange, cfg) {
     const items = [];
     box.textContent = '';
-    const visibility = () => { for (const i of items) i.node.hidden = !!(i.f.when && !i.f.when(params)); };
+    const visibility = () => { for (const i of items) i.node.hidden = !!(i.f.when && !i.f.when(params, cfg)); };
     const put = (f, v) => { params[f.key] = v; visibility(); onChange(f.key); };
     for (const f of list) {
       let node, set, inputs;
       if (f.kind === 'num') {
         const txt = el('input', { type: 'text', 'aria-label': f.label, 'data-key': f.key });
         const rng = el('input', { type: 'range', min: 0, max: STEPS, 'aria-label': f.label + ' 滑块', 'data-slider': f.key });
+        if (f.bounds) txt.title = '允许范围 ' + f.bounds.map((v) => format(f, v)).join(' – ');
         const show = () => { txt.value = format(f, params[f.key]); txt.classList.remove('bad'); };
         set = () => { show(); rng.value = toPos(f, params[f.key]); };
         rng.addEventListener('input', () => { put(f, fromPos(f, Number(rng.value))); show(); });
         txt.addEventListener('change', () => {
-          const v = parseSI(txt.value), ok = isFinite(v) && (f.scale === 'log' ? v > 0 : v >= 0);
+          const v = parseSI(txt.value), ok = isFinite(v) && (f.scale === 'log' ? v > 0 : v >= 0) && (!f.bounds || (v >= f.bounds[0] && v <= f.bounds[1]));
           txt.classList.toggle('bad', !ok);
           if (ok) { put(f, v); set(); }
         });
@@ -74,6 +75,7 @@
     }
     const api = {
       refresh() { for (const i of items) i.set(); visibility(); },
+      visibility,
       lock(v) { for (const i of items) for (const x of i.inputs) x.disabled = v; },
     };
     api.refresh();

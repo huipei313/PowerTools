@@ -12,20 +12,26 @@ commands:
   - {header: "*RST", action: reset}
   - {header: "*CLS", action: clear_status}
   - {header: "*OPC", action: complete}
+  - {header: "*WAI", action: complete, access: w}
+  - {header: "*TST", text: "0", access: r}
   - {header: "SYSTem:ERRor[:NEXT]", action: error}
+  - {header: "SYSTem:VERSion", text: "1999.0", access: r}
 
   # 设定与查询
   - {header: "[SOURce]:VOLTage[:LEVel][:IMMediate][:AMPLitude]", param: "@voltage_set"}
   - {header: "[SOURce]:VOLTage:PROTection[:LEVel]", param: "@voltage_limit"}
+  - {header: "[SOURce]:CURRent[:LEVel][:IMMediate][:AMPLitude]", param: "@current_set"}
   - {header: "[SOURce]:CURRent:PROTection[:LEVel]", param: "@current_limit"}
   - {header: "[SOURce]:SPEed[:LEVel]", param: "@speed_set"}
   - {header: "INPut:VOLTage", param: "@input_voltage"}
-  - {header: "LOAD:CURRent", param: "@load"}
+  - {header: "LOAD:CURRent", param: "@load_current"}
+  - {header: "LOAD:RESistance", param: "@load_resistance"}
+  - {header: "LOAD:TORQue", param: "@load_torque"}
 
-  # 测量
-  - {header: "MEASure[:SCALar]:VOLTage[:DC]", signal: "@voltage"}
-  - {header: "MEASure[:SCALar]:CURRent[:DC]", signal: "@current"}
-  - {header: "MEASure[:SCALar]:SPEed", signal: "@speed"}
+  # 测量：average 为积分时间（真实秒），相当于万用表的 1 个 50 Hz 工频周期；去掉则返回瞬时值
+  - {header: "MEASure[:SCALar]:VOLTage[:DC]", signal: "@voltage", average: 0.02}
+  - {header: "MEASure[:SCALar]:CURRent[:DC]", signal: "@current", average: 0.02}
+  - {header: "MEASure[:SCALar]:SPEed", signal: "@speed", average: 0.02}
 
   # 输出与保护
   - {header: "OUTPut[:STATe]", action: output}
@@ -35,6 +41,7 @@ commands:
   # 任意参数、预设与故障
   - {header: "PARameter", action: param}
   - {header: "SYSTem:PRESet", action: preset}
+  - {header: "SYSTem:TIME:SCALe", action: time_scale}   # 仿真时间 / 真实时间，脚本据此换算等待时间
   - {header: "FAULt:INJect", action: fault_inject}
   - {header: "FAULt:CLEar", action: fault_clear}
   - {header: "FAULt:ACTive", action: fault_active}

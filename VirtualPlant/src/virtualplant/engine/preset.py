@@ -53,6 +53,8 @@ def load_yaml(path: Path) -> dict:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise ConfigError(f"文件不存在：{path}") from None
+    except UnicodeDecodeError:
+        raise ConfigError(f"{path.name} 不是 UTF-8 编码，请另存为 UTF-8") from None
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path.name} 不是合法 YAML：{exc}") from exc
     if not isinstance(data, dict):
@@ -103,6 +105,9 @@ class ParamSpec:
             if self.kind != "bool":
                 raise ParamValueError(f"{self.name} 需要数字")
             return float(value)
+        # 过大的整数会让 isfinite 溢出，先按范围拒绝。
+        if isinstance(value, int) and abs(value) > 1e300:
+            raise ParamRangeError(f"{self.name} 超出范围 [{self.min:g}, {self.max:g}]")
         if not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ParamValueError(f"{self.name} 需要有限数字，收到 {value!r}")
         if self.kind == "bool" and value not in (0, 1):
@@ -220,6 +225,8 @@ def load_preset(path: Path) -> Preset:
         return parse_preset(data, path)
     except ConfigError as exc:
         raise ConfigError(f"{path.name}：{exc}") from exc
+    except (TypeError, ValueError, AttributeError, KeyError) as exc:
+        raise ConfigError(f"{path.name} 结构有误：{exc}") from exc
 
 
 def parse_preset(data: dict, path: Path) -> Preset:

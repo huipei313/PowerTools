@@ -21,8 +21,17 @@ SECRETS = [
     "app_secret=" + "fakeFAKEfake1234",
     "Bearer " + "t-" + "g1" * 16,
     "sk-" + "fake0" * 6,
+    "sk-proj-" + "fake_0-" * 4 + "end0",
     "ghp_" + "a1" * 18,
     "https://a.com/?access_token=" + "fakefake99",
+    "https://www.feishu.cn/flow/api/trigger-webhook/" + "deadbeef00fake",
+    "https://discord.com/api/webhooks/1234/" + "fakeFAKE00",
+    "https://user:" + "fakepass99@a.com",
+    "AIza" + "fake0" * 7,
+    "password=" + "fakefakefake", "db_password: " + "fakefake99", "secret_key: " + "fakeFAKEfake",
+    "bot_token=" + "fakeFAKEfake", "aws_secret_access_key=" + "fakeFAKEfake", "appSecret=" + "fakeFAKEfake",
+    "密码：" + "fakefake99",
+    "123456789:AA" + "fake0fake01" * 3,
 ]
 
 
@@ -63,6 +72,14 @@ def test_formats_override(tmp_path):
     assert {p.name for p in tmp_path.iterdir()} == {"result.json", "diff_report.md"}
 
 
+def test_outdated_files_in_the_output_directory_are_announced(tmp_path, capsys):
+    command = ["render", ENTITY, "--input", str(ENTITY_IN), "--out", str(tmp_path)]
+    assert main(command) == 0 and "提醒" not in capsys.readouterr().out
+    assert main([*command, "--formats", "markdown"]) == 0
+    printed = capsys.readouterr().out
+    assert "提醒" in printed and "dashboard.html" in printed.split("提醒")[1]
+
+
 @pytest.mark.parametrize("secret", SECRETS)
 def test_no_secret_reaches_any_output(tmp_path, capsys, monkeypatch, secret):
     monkeypatch.setenv("FEISHU_WEBHOOK", SECRETS[0])
@@ -74,7 +91,7 @@ def test_no_secret_reaches_any_output(tmp_path, capsys, monkeypatch, secret):
     out = tmp_path / "out"
     assert main(["render", ENTITY, "--input", str(source), "--out", str(out), *NOW]) == 0
     printed = capsys.readouterr()
-    core = re.split(r"[=/ ]", secret)[-1]
+    core = re.split(r"[=/ ：]", secret)[-1].split("@")[0]
     texts = [p.read_text(encoding="utf-8") for p in out.iterdir()] + [printed.out, printed.err]
     assert len(texts) == len(FORMATS) + 3
     for text in texts:
@@ -84,7 +101,10 @@ def test_no_secret_reaches_any_output(tmp_path, capsys, monkeypatch, secret):
 
 @pytest.mark.parametrize("text", [
     "https://a.com/sk-learn-tutorial-for-beginners", "token economy 发布", "https://a.com/?id=1&page=2",
-    "task-force-2026-annual-report-summary"])
+    "https://a.com:8080/x", "https://a.com/@user:name", "报名时间 10:30，联系 a@b.com",
+    "task-force-2026-annual-report-summary", "https://news.site.com/sk-hynix-2026-q4-earnings-report",
+    "Bearer authentication-explained", "password=placeholder", "Password: requirements explained", "secret 一词的由来",
+    "密码：如何设置更安全", "api_key: 在控制台申请后填写", "https://a.com/x?share_token=abcdefgh12", "password=<your-password>"])
 def test_ordinary_text_is_not_redacted(text):
     assert redact(text) == text
 
@@ -147,3 +167,36 @@ def test_shipped_files_hold_no_credentials():
         for path in (ROOT / folder).rglob("*"):
             if path.is_file() and path.suffix in {".py", ".yaml", ".json", ".js", ".md", ".txt", ".ps1", ".html", ".css"}:
                 assert not contains_secret(path.read_text(encoding="utf-8")), path
+
+
+def test_unsafe_characters_are_stripped_before_output(tmp_path):
+    raw = read(ENTITY_IN / "collector_1.json")
+    raw["records"][0]["note"] = "前\ud800\x00\u202e后 ghp_" + "a1" * 5 + "\u200b" + "a1" * 13
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(raw), encoding="utf-8")
+    out = tmp_path / "out"
+    assert main(["render", ENTITY, "--input", str(source), "--out", str(out), *NOW]) == 0
+    notes = read(out / "result.json")["entities"][0]["fields"]["official_url"]["candidates"][0]["notes"]
+    assert notes == ["collector-1：前后 [已脱敏]"]
+
+
+def test_absolute_paths_stay_in_the_plan_only(tmp_path, capsys):
+    plan, out = tmp_path / "plan.json", tmp_path / "out"
+    assert main(["plan", ENTITY, "--output", str(plan)]) == 0
+    assert "请勿外发" in capsys.readouterr().out and ROOT.as_posix() in plan.read_text(encoding="utf-8")
+    assert main(["render", ENTITY, "--input", str(ENTITY_IN), "--out", str(out)]) == 0
+    for path in out.iterdir():
+        text = path.read_text(encoding="utf-8")
+        assert ROOT.as_posix() not in text and json.dumps(str(ROOT))[1:-1] not in text
+
+
+def test_history_reminders(tmp_path, capsys):
+    history = tmp_path / "h.json"
+    history.write_text(json.dumps({"topic": "template-daily-radar", "entries": [
+        {"key": "k", "title": "旧条目", "date": "2026-01-08"}]}), encoding="utf-8")
+    command = ["render", RADAR, "--input", str(RADAR_IN), "--out", str(tmp_path / "out"), "--history", str(history), *NOW]
+    assert main(command) == 0
+    printed = capsys.readouterr().out
+    assert "1 条旧条目没有 data_kind" in printed and "MOCK 条目" not in printed
+    assert main([*command, "--commit-history"]) == 0
+    assert "写入的是 MOCK 条目" in capsys.readouterr().out

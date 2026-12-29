@@ -6,6 +6,8 @@ project:
   mock_demo: true          # 该计划只接受 source_type: mock_demo 的记录
 
 fields:
+  - {key: dut, label: 样机编号, type: text, keep: true}          # keep：提交后保留，不必每条重填
+  - {key: instruments, label: 仪器, type: text, keep: true}
   - {key: Vin, label: 输入电压, unit: V, required: true, range: [10, 26], compare: false}   # 设定量，不与基准比较
   - {key: Iin, label: 输入电流, unit: A, required: true, range: [0, 2]}
   - {key: Vout, label: 输出电压, unit: V, required: true, range: [4.9, 5.1]}

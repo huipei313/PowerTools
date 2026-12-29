@@ -16,7 +16,7 @@ facts:
   - 控制板的地 PGND 经防反接管 Q1 回到 BATN；串口线的地芯把 PGND 与上位机的地连在一起。
   - Q1 是低边 N 沟道 MOS，源极接 PGND，漏极接 BATN，体二极管从 PGND 指向 BATN。
   - 串口为 115200 8N1，3.3 V 电平。上位机低电平门限最高 0.80 V。
-  - 除非特别说明，读数都在电机带载 3 A 时取得；电阻与通断在断电后测量，串口线保持连接。
+  - 除非特别说明，读数都在电机带载 3 A 时取得；万用表量电压时串口空闲，电阻与通断在断电后测量，串口线保持连接。
 
 topology:
   size: [960, 550]
@@ -98,14 +98,14 @@ options:
   causes:
     - {id: baud-drift, text: 控制板时钟偏差过大，串口波特率与上位机不一致}
     - {id: motor-emi, text: 电机换向噪声耦合进 TXD 信号线，造成随机误码}
-    - {id: gate-unbiased, text: Q1 栅极没有得到偏置，负载电流流经体二极管，并从串口地芯分流}
+    - {id: gate-unbiased, text: Q1 栅极没有得到偏置，负载电流只能流经体二极管}
     - {id: q1-reversed, text: Q1 的漏极与源极装反，体二极管方向与设计相反}
     - {id: battery-sag, text: 电池内阻过大，电机带载时 VBAT 跌落使控制板工作异常}
   fixes:
-    - {id: repair-bias, text: 修复 R1 偏置支路，确认带载时 Q1 的 Vgs 高于 10 V}
+    - {id: repair-bias, text: 修复 R1 偏置支路，确认 Q1 的 Vgs 高于 10 V}
     - {id: isolate-comm, text: 串口改用隔离收发，或保证信号地不承担负载回流}
-    - {id: thicker-gnd, text: 把串口线的地芯加粗，让它能承受更大的电流}
-    - {id: lower-baud, text: 把波特率降低到 9600，提高容错能力}
+    - {id: thicker-gnd, text: 把串口线的地芯加粗，让它能承受更大的回流电流}
+    - {id: lower-baud, text: 把波特率降到 9600 并增加校验重发，提高容错能力}
     - {id: short-q1, text: 直接短接 Q1 的漏极与源极，消除压降}
 
 scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}

@@ -5,11 +5,12 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,6 +18,8 @@ from .logparse import LogResult, Measurement, parse_log
 from .netlist import Netlist, decode_text, materialize
 
 DEFAULT_LTSPICE = r"D:\LTspice\LTspice.exe"
+LTSPICE_ENV = "SPICELAB_LTSPICE"
+_EXE_NAMES = ("LTspice.exe", "XVIIx64.exe", "XVIIx86.exe")
 WORK_ROOT_ENV = "SPICELAB_WORK_ROOT"
 WORK_PREFIX = "spicelab_"
 
@@ -41,6 +44,65 @@ class RunResult:
     version: str = ""
 
 
+def _registry_dirs() -> list[Path]:
+    """安装程序登记的 LTspice 安装目录。"""
+    if sys.platform != "win32":
+        return []
+    import winreg
+
+    found = []
+    uninstall = r"Microsoft\Windows\CurrentVersion\Uninstall"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        for branch in ("SOFTWARE", r"SOFTWARE\WOW6432Node"):
+            try:
+                root = winreg.OpenKey(hive, rf"{branch}\{uninstall}")
+            except OSError:
+                continue
+            with root:
+                for i in range(winreg.QueryInfoKey(root)[0]):
+                    try:
+                        with winreg.OpenKey(root, winreg.EnumKey(root, i)) as entry:
+                            if "ltspice" in str(winreg.QueryValueEx(entry, "DisplayName")[0]).lower():
+                                found.append(Path(winreg.QueryValueEx(entry, "InstallLocation")[0]))
+                    except OSError:
+                        continue
+    return found
+
+
+def _standard_dirs() -> list[Path]:
+    places = [
+        ("LOCALAPPDATA", r"Programs\ADI\LTspice"),
+        ("ProgramFiles", r"ADI\LTspice"),
+        ("ProgramFiles", r"LTC\LTspiceXVII"),
+        ("ProgramFiles(x86)", r"LTC\LTspiceXVII"),
+    ]
+    return [Path(os.environ[var]) / tail for var, tail in places if os.environ.get(var)]
+
+
+def find_ltspice(explicit: str | None = None) -> Path:
+    """显式路径（参数或环境变量）必须有效，不会悄悄换用别的版本；未指定时才自动探测。"""
+    if explicit := explicit or os.environ.get(LTSPICE_ENV):
+        path = Path(explicit)
+        if path.is_dir():
+            path = next((path / n for n in _EXE_NAMES if (path / n).is_file()), path / _EXE_NAMES[0])
+        if not path.is_file():
+            raise FileNotFoundError(f"找不到指定的 LTspice: {path}")
+        return path
+    if Path(DEFAULT_LTSPICE).is_file():
+        return Path(DEFAULT_LTSPICE)
+    for name in _EXE_NAMES:
+        if found := shutil.which(name):
+            return Path(found)
+    for directory in (*_registry_dirs(), *_standard_dirs()):
+        for name in _EXE_NAMES:
+            if directory.is_absolute() and (directory / name).is_file():
+                return directory / name
+    raise FileNotFoundError(
+        f"未找到 LTspice（已查找 {DEFAULT_LTSPICE}、PATH、注册表和常见安装目录），"
+        f"请用 --ltspice、配置项 ltspice 或环境变量 {LTSPICE_ENV} 指定"
+    )
+
+
 class LTspiceExecutor:
     """在 cwd 中执行 `LTspice.exe -b <file>`；超时抛出 subprocess.TimeoutExpired。"""
 
@@ -50,18 +112,30 @@ class LTspiceExecutor:
         self.exe = Path(exe)
         if not self.exe.is_file():
             raise FileNotFoundError(f"找不到 LTspice: {self.exe}（用 --ltspice 或配置项 ltspice 指定）")
+        self.stop = threading.Event()
 
     def __call__(self, work_dir: Path, filename: str, timeout_s: float) -> int:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             [str(self.exe), "-b", filename],
             cwd=work_dir,
-            timeout=timeout_s,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return completed.returncode
+        deadline = time.monotonic() + timeout_s
+        try:
+            # Windows 上一次长 wait 会挡住 Ctrl+C，因此分成短时间片轮询。
+            while True:
+                try:
+                    return process.wait(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    if self.stop.is_set() or time.monotonic() >= deadline:
+                        raise
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
 
 
 def _remove_tree(path: Path) -> None:
@@ -82,6 +156,7 @@ class Runner:
         *,
         timeout_s: float = 60.0,
         workers: int = 4,
+        threads: int = 1,  # LTspice 多线程求解会让同一瞬态网表的结果逐次波动；0 表示不干预
         work_root: Path | None = None,
         failed_log_dir: Path | None = None,
     ):
@@ -89,6 +164,7 @@ class Runner:
         self.executor = executor
         self.timeout_s = timeout_s
         self.workers = max(1, workers) if netlist.parallel_safe else 1
+        self.threads = threads
         self.work_root = Path(work_root or os.environ.get(WORK_ROOT_ENV) or tempfile.gettempdir())
         self.failed_log_dir = failed_log_dir
         self.source_dir = netlist.path.parent if netlist.path else Path.cwd()
@@ -107,14 +183,25 @@ class Runner:
         if self.workers == 1 or len(points) <= 1:
             return [task(point) for point in points]
         with ThreadPoolExecutor(max_workers=self.workers) as pool:
+            futures = [pool.submit(task, point) for point in points]
+            stop = getattr(self.executor, "stop", None)
             try:
-                return list(pool.map(task, points))
+                pending = set(futures)
+                while pending:
+                    done, pending = wait(pending, timeout=0.2)
+                    for future in done:
+                        future.result()
             except BaseException:
+                if stop is not None:
+                    stop.set()
                 pool.shutdown(cancel_futures=True)
+                if stop is not None:
+                    stop.clear()
                 raise
+            return [future.result() for future in futures]
 
     def _run_one(self, point: Point) -> RunResult:
-        text = self.netlist.render(point.params, point.temperature, point.remove)
+        text = self.netlist.render(point.params, point.temperature, point.remove, self.threads)
         self.work_root.mkdir(parents=True, exist_ok=True)
         work_dir = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=self.work_root))
         started = time.perf_counter()
@@ -139,10 +226,10 @@ class Runner:
 
     @staticmethod
     def _classify(parsed: LogResult, code: int, duration: float, log_text: str) -> RunResult:
-        has_values = any(m.value is not None for m in parsed.measurements.values())
         if not log_text:
             status, message = "sim_error", f"LTspice 未生成日志（退出码 {code}）"
-        elif code != 0 or (parsed.errors and not has_values):
+        elif code != 0 or parsed.fatal or (parsed.errors and not parsed.measurements):
+            # 致命错误前的部分数据也可能算出 .meas，不能因此当作有效结果。
             status = "sim_error"
             message = "; ".join(parsed.errors[-3:]) or f"LTspice 退出码 {code}"
         else:

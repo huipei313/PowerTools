@@ -36,6 +36,11 @@ _SHAPES = {1: "square", 2: "circle", 3: "diamond", 4: "triangle", 5: "square"}
 _LEFT, _RIGHT, _PLOT_HEIGHT, _LINE_HEIGHT = 72, 24, 220, 18
 
 
+def plottable(value: float) -> bool:
+    """Axis arithmetic overflows or underflows near the float limits; such values are typing errors anyway."""
+    return value == 0 or 1e-100 <= abs(value) <= 1e100
+
+
 @dataclass(frozen=True)
 class Series:
     name: str
@@ -84,11 +89,13 @@ def _marker(x: float, y: float, slot: int) -> str:
 
 def render(
     title: str, subtitle: str, unit: str, categories: list[str], series: list[Series],
-    *, include_zero: bool = False, standalone: bool = True,
+    *, include_zero: bool = False, digits: int = 6, standalone: bool = True,
 ) -> str:
     """Draw every point; lines join per-category means and break where a category has no data."""
     series = [s for s in series if s.points]
     values = [v for s in series for _, v in s.points] + ([0.0] if include_zero else [])
+    if not values:
+        raise ValueError(f"图表没有任何数据点：{title}")
     ticks = _ticks(min(values), max(values))
     low, high = ticks[0], ticks[-1]
 
@@ -133,7 +140,7 @@ def render(
         y = py(tick)
         css = "axis" if tick == 0 or tick == low else "grid"
         out.append(f'<line class="{css}" x1="{_LEFT}" x2="{width - _RIGHT}" y1="{y:.1f}" y2="{y:.1f}"/>')
-        out.append(f'<text x="{_LEFT - 10}" y="{y + 4:.1f}" text-anchor="end">{tick:.6g}</text>')
+        out.append(f'<text x="{_LEFT - 10}" y="{y + 4:.1f}" text-anchor="end">{tick:.10g}</text>')
     for index, category in enumerate(categories):
         for i, line in enumerate(_wrap(category, slot_width - 8)):
             out.append(
@@ -148,7 +155,7 @@ def render(
     for index, category in enumerate(categories):
         lines = [category]
         for s in series:
-            found = [f"{v:.6g}" for i, v in s.points if i == index]
+            found = [f"{v:.{digits}g}" for i, v in s.points if i == index]
             lines.append(f"{s.name}：{'、'.join(found) + ' ' + unit if found else '无数据'}".rstrip())
         tip = escape("\n".join(lines))
         band = (

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import unicodedata
 from collections.abc import Iterator, Mapping
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from . import BenchLogError
-from .plan import SOURCE_LABELS, Field, Plan
+from .plan import SOURCE_LABELS, Field, Plan, evaluation_order, normal_unit
 
 SCHEMA_VERSION = 1
 MAX_IMAGES = 12
@@ -23,6 +24,12 @@ MAX_IMAGE_BYTES = 25 * 1024 * 1024
 MAX_TEXT = 4000
 IMAGE_KINDS = {"scope": "示波器/仪器截图", "photo": "实物照片", "other": "其他"}
 
+_RECORD_TYPES = {
+    "record_id": str, "source_type": str,
+    "condition": dict, "test_date": str, "recorded_at": str, "readings": dict, "units": dict, "derived": dict,
+    "warnings": list, "tags": list, "notes": str, "images": list,
+}
+_RECORD_NAME = re.compile(r"\d{4}-\d{2}-\d{2}_.+_\d{3,}")
 _NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 
 
@@ -79,7 +86,10 @@ def parse_reading(spec: Field, raw: Any) -> float | str | None:
             text = unicodedata.normalize("NFKC", raw).strip().replace("−", "-")
             value = float(text) if _NUMBER.fullmatch(text) else math.nan
         elif isinstance(raw, (int, float)) and not isinstance(raw, bool):
-            value = float(raw)
+            try:
+                value = float(raw)
+            except OverflowError:
+                value = math.nan
         else:
             value = math.nan
         if not math.isfinite(value):
@@ -101,7 +111,7 @@ def build_record(plan: Plan, sub: Submission, now: datetime) -> dict[str, Any]:
     problems: list[str] = []
     condition = plan.condition(sub.condition)
     if condition is None:
-        problems.append(f"未知工况：{sub.condition!r}")
+        problems.append("请先选择一个测试工况" if not sub.condition else f"未知工况：{sub.condition!r}")
     if sub.source_type not in SOURCE_LABELS:
         problems.append("必须明确选择数据来源 source_type：" + " / ".join(plan.source_types))
     elif sub.source_type not in plan.source_types:
@@ -194,7 +204,7 @@ def _claim_stem(folder: Path, prefix: str) -> Iterator[str]:
             yield stem
             return
         finally:
-            lock.unlink()
+            lock.unlink(missing_ok=True)
 
 
 def save_record(plan: Plan, workspace: Path, sub: Submission, now: datetime | None = None) -> dict[str, Any]:
@@ -220,9 +230,14 @@ def save_record(plan: Plan, workspace: Path, sub: Submission, now: datetime | No
                 })
             target = folder / f"{stem}.json"
             text = json.dumps(record, ensure_ascii=False, indent=2, allow_nan=False)
-            with target.open("x", encoding="utf-8", newline="\n") as handle:
-                written.append(target)
+            # The JSON appears last and in one step, so an interrupted save never leaves half a record.
+            partial = folder / f"{stem}.json.tmp"
+            with partial.open("x", encoding="utf-8", newline="\n") as handle:
+                written.append(partial)
                 handle.write(text + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            partial.rename(target)
         except BaseException:
             for path in written:
                 path.unlink(missing_ok=True)
@@ -230,25 +245,49 @@ def save_record(plan: Plan, workspace: Path, sub: Submission, now: datetime | No
     return record
 
 
-def load_records(plan: Plan, workspace: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    """Return this project's records plus a list of integrity problems found on disk."""
+def discard_record(workspace: Path, record: Mapping[str, Any]) -> None:
+    """Undo a save_record from the same batch."""
+    folder = archive_dir(workspace)
+    for name in (f"{record['record_id']}.json", *(image["file"] for image in record["images"])):
+        (folder / name).unlink(missing_ok=True)
+
+
+def load_records(
+    plan: Plan, workspace: Path, verify_images: bool = True,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Return this project's records plus the integrity problems and plan drift found.
+
+    `verify_images=False` skips re-hashing every archived image.
+    """
     folder = archive_dir(workspace)
     records, problems = [], []
     for path in sorted(folder.glob("*.json")):
+        record = None
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(record["project"]["id"], str):
+                raise RecordError("project.id 无效")
             if record["project"]["id"] != plan.project_id:
                 continue
             _check_loaded(plan, record, path)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            problems.append(f"{path.name} 无法作为有效记录读取，已排除（{type(exc).__name__}: {exc}）")
+        except (RecordError, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+            claims_record = isinstance(record, dict) and "record_id" in record
+            if not claims_record and not _RECORD_NAME.fullmatch(path.stem):
+                problems.append(f"{path.name} 不是 BenchLog 记录，已忽略")
+                continue
+            problems.append(f"{path.stem} 未计入报告，其他记录不受影响。原因：{_damage_reason(exc)}。"
+                            "请勿直接删除，先备份该 JSON 再修正")
             continue
         for image in record["images"]:
             target = folder / image["file"]
-            if not target.is_file():
-                problems.append(f"{path.stem} 的图片缺失：{image['file']}")
-            elif hashlib.sha256(target.read_bytes()).hexdigest() != image["sha256"]:
-                problems.append(f"{path.stem} 的图片与归档时不一致：{image['file']}")
+            try:
+                if not target.is_file():
+                    problems.append(f"{path.stem} 的图片缺失：{image['file']}")
+                elif verify_images and hashlib.sha256(target.read_bytes()).hexdigest() != image["sha256"]:
+                    problems.append(f"{path.stem} 的图片与归档时不一致：{image['file']}")
+            except OSError as exc:
+                problems.append(f"{path.stem} 的图片无法读取，未能核对：{image['file']}（{exc.strerror}）")
+        problems += _plan_drift(plan, record)
         for item in plan.derived:
             stored = record["derived"].get(item.key)
             if stored and stored["formula"] != item.formula.text:
@@ -259,22 +298,112 @@ def load_records(plan: Plan, workspace: Path) -> tuple[list[dict[str, Any]], lis
     return records, problems
 
 
+def _damage_reason(exc: Exception) -> str:
+    # str(OSError) contains the full local path, which must not end up in a shared report.
+    if isinstance(exc, OSError):
+        return f"文件无法读取（{exc.strerror}）"
+    if isinstance(exc, RecordError):
+        return exc.message
+    if isinstance(exc, UnicodeError):
+        return "含无效字符，不是有效的 UTF-8"
+    if isinstance(exc, KeyError):
+        return f"缺少 {exc}"
+    if isinstance(exc, (ValueError, RecursionError)):
+        return "不是有效的 JSON"
+    return "结构不正确"
+
+
+def _finite(value: Any) -> bool:
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def matches_plan_condition(plan: Plan, record: Mapping[str, Any]) -> bool:
+    """False when the condition was removed or redefined, so baselines no longer apply to the record."""
+    return not _condition_changes(plan, record)
+
+
+def _condition_changes(plan: Plan, record: Mapping[str, Any]) -> list[str]:
+    current = plan.condition(record["condition"]["id"])
+    if current is None:
+        return ["该工况已从计划中删除"]
+    old, new = record["condition"]["params"], current.params
+    changes = []
+    for key in dict.fromkeys((*old, *new)):
+        if key not in old:
+            changes.append(f"{key} 归档时未记录，计划现为 {new[key]:g}")
+        elif key not in new:
+            changes.append(f"{key} 归档时为 {old[key]:g}，计划已删除")
+        elif not math.isclose(old[key], new[key], rel_tol=1e-9, abs_tol=1e-12):
+            changes.append(f"{key} 归档时为 {old[key]:g}，计划现为 {new[key]:g}")
+    return changes
+
+
+def _plan_drift(plan: Plan, record: dict[str, Any]) -> list[str]:
+    """Describe plan edits made after archiving; values whose unit changed are dropped from `record`."""
+    name = record["record_id"]
+    problems = []
+    changes = _condition_changes(plan, record)
+    if changes:
+        problems.append(f"{name} 的工况 {record['condition']['id']} 与计划不一致（{'；'.join(changes)}），不参与基准对比和图表")
+    units = {m.key: m.unit for m in plan.metrics}
+    stored = {**record["units"], **{k: d["unit"] for k, d in record["derived"].items()}}
+    changed = {k for k, unit in stored.items() if k in units and normal_unit(unit) != normal_unit(units[k])}
+    if changed:
+        detail = "，".join(f"{k} 由 {stored[k] or '无'} 改为 {units[k] or '无'}" for k in stored if k in changed)
+        for item in evaluation_order(plan.derived):
+            if item.formula.names & changed:
+                changed.add(item.key)
+        for key in changed:
+            record["readings"].pop(key, None)
+            record["derived"].pop(key, None)
+        problems.append(f"{name} 归档后计划单位有变（{detail}），已略去：{', '.join(k for k in units if k in changed)}")
+    retyped = [k for k, v in record["readings"].items() if k in units and isinstance(v, str)]
+    if retyped:
+        for key in retyped:
+            del record["readings"][key]
+        problems.append(f"{name} 的 {', '.join(retyped)} 归档时是文本，计划已改为数值，已略去")
+    known = {f.key for f in plan.fields} | units.keys()
+    removed = [key for key in (*record["readings"], *record["derived"]) if key not in known]
+    if removed:
+        problems.append(f"{name} 含计划中已删除的字段，报告未显示：{', '.join(removed)}")
+    return problems
+
+
 def _check_loaded(plan: Plan, record: dict[str, Any], path: Path) -> None:
-    if record["schema_version"] != SCHEMA_VERSION:
-        raise ValueError("schema_version 不受支持")
-    if record["source_type"] not in SOURCE_LABELS:
-        raise ValueError("source_type 无效")
-    if plan.mock_demo and record["source_type"] != "mock_demo":
-        raise ValueError("mock_demo 计划中出现了非 mock_demo 记录")
-    if record["record_id"] != path.stem:
-        raise ValueError("record_id 与文件名不一致")
-    for key in ("condition", "test_date", "recorded_at", "readings", "derived", "warnings", "tags", "notes", "images"):
-        record[key]
+    """Reject anything the report code could trip over, so one bad file never affects the others."""
+
+    def need(ok: bool, message: str) -> None:
+        if not ok:
+            raise RecordError(message)
+
+    need(record["schema_version"] == SCHEMA_VERSION, "schema_version 不受支持")
+    for key, kind in _RECORD_TYPES.items():
+        need(isinstance(record[key], kind), f"{key} 类型错误")
+    json.dumps(record, ensure_ascii=False).encode("utf-8")
+    need(record["source_type"] in SOURCE_LABELS, "source_type 无效")
+    need(not plan.mock_demo or record["source_type"] == "mock_demo",
+         f"计划标记为 mock_demo，而该记录来源是 {record['source_type']}；记录本身没有损坏，请检查计划设置或换用其他 workspace")
+    need(record["record_id"] == path.stem, "record_id 与文件名不一致")
     record["source_label"] = SOURCE_LABELS[record["source_type"]]
-    metrics = {m.key for m in plan.metrics}
-    for key, value in values_of(record).items():
-        if key in metrics and value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
-            raise ValueError(f"{key} 不是数值")
+
+    condition = record["condition"]
+    need(isinstance(condition["id"], str) and isinstance(condition["label"], str), "condition 无效")
+    need(isinstance(condition["params"], dict) and all(map(_finite, condition["params"].values())), "工况参数无效")
+    for key in ("warnings", "tags"):
+        need(all(isinstance(text, str) for text in record[key]), f"{key} 只能包含字符串")
+    need(all(isinstance(unit, str) for unit in record["units"].values()), "units 只能包含字符串")
+
+    for key, value in record["readings"].items():
+        need(_finite(value) if key in record["units"] else isinstance(value, str), f"读数 {key} 无效")
+    for key, item in record["derived"].items():
+        need(
+            isinstance(item["unit"], str) and isinstance(item["formula"], str)
+            and (item["value"] is None or _finite(item["value"])) and isinstance(item["error"], str | None),
+            f"派生量 {key} 无效",
+        )
     for image in record["images"]:
-        if Path(image["file"]).name != image["file"] or image["kind"] not in IMAGE_KINDS or not image["sha256"]:
-            raise ValueError("图片条目无效")
+        need(all(isinstance(image[key], str) for key in ("file", "kind", "sha256")), "图片条目无效")
+        need(Path(image["file"]).name == image["file"] and image["kind"] in IMAGE_KINDS, "图片条目无效")

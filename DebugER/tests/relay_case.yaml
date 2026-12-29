@@ -1,0 +1,59 @@
+# 测试夹具（教学模拟）：只有万用表与限流电源，用来证明引擎不依赖内置病例的结构。
+schema: 1
+id: relay
+title: 吸合无力的继电器
+domain: 机电控制
+difficulty: 1
+synthetic: true
+budget: 4
+symptom: 继电器通电后偶尔吸合，线圈两端电压偏低。
+facts:
+  - 线圈额定 12 V，额定电流 0.1 A。
+topology:
+  size: [500, 300]
+  nodes:
+    - {id: VIN, at: [150, 60], path: [[80, 60], [200, 60]]}
+    - {id: COIL, at: [320, 60], path: [[280, 60], [400, 60]]}
+    - {id: GND, at: [240, 240], path: [[80, 240], [400, 240]], ground: earth}
+  components:
+    - {id: V1, kind: source, at: [80, 150], rot: 90, value: 12V, pins: {p: VIN, n: GND}}
+    - {id: S1, kind: switch, at: [240, 60], value: 触点, pins: {a: VIN, b: COIL}}
+    - {id: K1, kind: load, at: [400, 150], rot: 90, value: 线圈, pins: {a: COIL, b: GND}}
+instruments:
+  dmm:
+    dcv:
+      - {ref: GND, values: {VIN: 12.0, COIL: 7.5}}
+    ohm:
+      - {a: VIN, b: COIL, ohms: 72}
+      - {a: COIL, b: GND, ohms: 120}
+  psu:
+    node: VIN
+    voltage: 12
+    limits:
+      - {amps: 0.2, volts: 12, current: 0.063, mode: CV, observe: 电流低于额定值。}
+      - {amps: 3, volts: 12, current: 0.063, mode: CV, observe: 不应出现。}
+hazards:
+  - id: over-limit
+    when: {instrument: psu, limit_min: 1}
+    effect: trip
+    steps: 1
+    score: 10
+    title: 线圈冒烟
+    message: 限流值远高于额定电流，失去保护作用。
+options:
+  causes:
+    - {id: contact, text: 开关触点接触电阻过大}
+    - {id: coil, text: 线圈匝间短路}
+    - {id: supply, text: 电源电压不足}
+  fixes:
+    - {id: replace, text: 更换开关}
+    - {id: boost, text: 提高电源电压}
+scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
+answer:
+  cause: contact
+  fixes: [replace]
+  evidence:
+    - {instrument: dmm, mode: ohm, node: VIN, ref: COIL, why: 闭合触点应接近 0 Ω。}
+  why_not: {coil: 线圈电阻为 120 Ω，符合额定值。, supply: 输入端为 12.0 V。}
+  mechanism: 72 Ω 触点电阻与 120 Ω 线圈分压，线圈只剩 7.5 V。
+  lessons: [带载测量触点两端压降。]

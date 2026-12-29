@@ -6,6 +6,11 @@
   const NYQ = 0.46;
   const MAX_HARM = 200;
 
+  /** 开区间校验：越界参数会产生 NaN 或失控的计算量。 */
+  function within(name, v, lo, hi) {
+    if (!(v > lo && v < hi)) throw new Error('音频参数 ' + name + ' 超出范围');
+  }
+
   /** 分段线性周期波形（周期归一化为 1）的复傅里叶系数；pts 为 [t, y]，首点 t=0。 */
   function fourierPWL(pts, K) {
     const n = pts.length, slopes = [];
@@ -73,7 +78,11 @@
     return { mode: 'DCM', d1, d2, pts: [[0, 0], [d1, pk], [d1 + d2, 0]], avg: load * 0.5 };
   }
 
+  function checkLength(o) { within('sr', o.sr, 0, 1e6); within('seconds', o.seconds, 0, 60); }
+
   function inductorTone(o) {
+    checkLength(o);
+    within('f0', o.f0, 0, o.sr / 2); within('M', o.M, 0, 1); within('load', o.load, 0, Infinity);
     const sh = inductorShape(o.M, o.load), s = snap(o.f0, o.sr, o.seconds);
     const coef = fourierPWL(sh.pts, Math.min(MAX_HARM, Math.floor(NYQ * o.sr / s.f)));
     return { samples: normalize(synthHarmonics(coef, s.f, o.sr, s.N), 0.8), coef, shape: sh, f0: s.f };
@@ -94,12 +103,15 @@
   }
 
   function burstTone(o) {
+    checkLength(o);
+    within('duty', o.duty, 0, 1); within('fRes', o.fRes, 0, Infinity); within('Q', o.Q, 0, Infinity);
+    for (const k of o.sweep ? ['fStart', 'fStop'] : ['fBurst']) within(k, o[k], 0, o.sr / 2);
     const res = resonator(o.fRes, o.Q, o.mix);
     if (!o.sweep) {
-      const s = snap(o.fBurst, o.sr, o.seconds), coef = fourierPWL(burstShape(o.duty, 0.06), Math.floor(NYQ * o.sr / s.f));
+      const s = snap(o.fBurst, o.sr, o.seconds), coef = fourierPWL(burstShape(o.duty, 0.06), Math.min(MAX_HARM, Math.floor(NYQ * o.sr / s.f)));
       return { samples: normalize(synthHarmonics(coef, s.f, o.sr, s.N, res), 0.7), f0: s.f, coef, gainAt: res };
     }
-    const N = Math.round(o.sr * o.seconds), y = new Float32Array(N), K = Math.floor(NYQ * o.sr / o.fStart);
+    const N = Math.round(o.sr * o.seconds), y = new Float32Array(N), K = Math.min(MAX_HARM, Math.floor(NYQ * o.sr / Math.min(o.fStart, o.fStop)));
     const coef = fourierPWL(burstShape(o.duty, 0.06), K), lr = Math.log(o.fStop / o.fStart);
     let ph = 0;
     for (let i = 0; i < N; i++) {
@@ -130,6 +142,7 @@
 
     /** 建立对象并求使平衡占空比恰为 D 的参考电流 ic。 */
     system(D, mc) {
+      within('D', D, 0, 1); within('mc', mc, -Number.MIN_VALUE, Infinity);
       const { m1 } = pcm.slopes(D), R = 1 / (D * (1 - D) * (VALLEY + (1 - D) / 2)), Cap = 1 / (R * T_RC);
       const sg = -T_RC / 2, w2 = 1 / Cap - sg * sg, w = Math.sqrt(Math.abs(w2)), ie = m1 / R;
       const off = (i, v, t) => {
@@ -180,7 +193,7 @@
     bifurcation(mc, d0, d1, columns, keep) {
       const pts = [];
       for (let c = 0; c < columns; c++) {
-        const D = d0 + (d1 - d0) * c / (columns - 1);
+        const D = d0 + (d1 - d0) * c / Math.max(1, columns - 1);
         for (const s of pcm.iterate(D, mc, keep, 400)) pts.push([D, s.i0]);
       }
       return pts;
@@ -199,6 +212,8 @@
   }
 
   function pcmTone(o) {
+    checkLength(o);
+    within('fsw', o.fsw, 0, o.sr / 2);
     const OS = 4, s = snap(o.fsw / 2, o.sr, o.seconds), cycles = s.cyc * 2, f = s.f * 2;
     const seq = pcm.iterate(o.D, o.mc, cycles, 4000), sys = pcm.system(o.D, o.mc);
     const raw = new Float64Array(s.N * OS);

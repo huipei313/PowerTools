@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PowerHub · PowerTools 统一在线门户</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/shared.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>PowerHub</h1>
+      <span>PowerTools 统一在线工具门户（多子域名路由）</span>
+    </div>
+    <div class="row">
+      <span id="host-badge" class="badge accent">加载中…</span>
+      <span id="updated-at" class="muted" aria-live="polite"></span>
+      <button id="refresh" class="btn" type="button">刷新状态</button>
+      <button id="theme-toggle" class="btn" type="button" aria-pressed="false">暗色模式</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <section id="remote-hint" class="panel" hidden>
+    <details>
+      <summary>远程访问说明（Cloudflare Tunnel + Access / Tailscale 多子域名）</summary>
+      <p class="muted">
+        当前通过 IP、<code>*.ts.net</code> 或局域网单段主机名访问。若要用子域名直接打开全部 7 个工具：
+      </p>
+      <ul class="muted">
+        <li>本地测试：直接使用 <code>http://localhost:8000/</code>，各工具链接会自动指向 <code>*.localhost:8000</code>。</li>
+        <li>Cloudflare Tunnel：将 <code>tools/loop/debug/bom/bench/plant/radar/spice.你的域名</code> 全部指向 <code>http://127.0.0.1:8000</code>，并启用 Cloudflare Access 保护。</li>
+        <li>启动时传入 <code>--domain 你的域名</code> 或在 <code>config/powerhub.yaml</code> 设置 <code>server.base_domain</code>。</li>
+      </ul>
+    </details>
+  </section>
+
+  <div id="error" class="notice err" role="status" hidden></div>
+  <section id="tools" class="grid" aria-live="polite"></section>
+
+  <footer class="panel" style="margin-top: 1.25rem;">
+    <p class="muted" style="margin: 0;">
+      数据诚实原则：所有工具均保留原始数据来源标注（<strong>静态解析</strong> / <strong>理论计算</strong> / <strong>虚拟仿真</strong> / <strong>MOCK 演示</strong> / <strong>LTspice 仿真</strong>），请勿将模拟或演示数据当作硬件实测结果。
+      鉴权由外部 Cloudflare Access 或 Tailscale 网络负责。
+    </p>
+  </footer>
+</main>
+
+<script src="/assets/shared.js" defer></script>
+<script src="/assets/portal.js" defer></script>
+</body>
+</html>

@@ -2,11 +2,13 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
+from spicelab import runner as runner_module
 from spicelab.netlist import Netlist
-from spicelab.runner import LTspiceExecutor, Point, Runner
+from spicelab.runner import LTspiceExecutor, Point, Runner, find_ltspice
 
 AC = "t\n.param R=1\n.ac dec 1 1 10\n.meas AC m FIND V(a) AT 1\n"
 TRAN = "t\n.param R=1\n.tran 1m\n.meas TRAN m FIND V(a) AT 1\n"
@@ -113,3 +115,76 @@ def test_default_work_root_is_system_temp(monkeypatch, tmp_path):
 
     Runner(Netlist(TRAN), Probe(action)).run([Point()])
     assert seen == [tmp_path / "systemp"] and leftovers(seen[0]) == []
+
+
+@pytest.mark.parametrize(
+    ("log", "code", "status"),
+    [
+        # 致命错误前已有部分测量值，也不能算成功
+        ("m: v(a)=1 at 1\nFatal Error: Analysis:  Time step too small\n", 0, "sim_error"),
+        ("m: v(a)=1 at 1\n", 1, "sim_error"),
+        ('Error: undefined symbol in: "[x]"\n', 0, "sim_error"),
+        # 已进入测量阶段：由测量结果说明问题，而不是报仿真失败
+        ("Circuit: * singular matrix demo\nMeasurement \"m\" FAIL'ed\n", 0, "ok"),
+        ("Error: undefined symbol in: \"[x]\"\nMeasurement \"m\" FAIL'ed\n", 0, "ok"),
+        ('Error: undefined symbol in: "[x]"\nm: v(a)=1 at 1\n', 0, "ok"),
+    ],
+)
+def test_classification(log, code, status):
+    def action(work_dir):
+        (work_dir / "run.log").write_text(log)
+        return code
+
+    result = Runner(Netlist(TRAN), Probe(action)).run([Point()])[0]
+    assert result.status == status
+    assert status == "ok" or not result.measurements
+
+
+@pytest.fixture
+def no_ltspice(tmp_path, monkeypatch):
+    monkeypatch.delenv(runner_module.LTSPICE_ENV, raising=False)
+    monkeypatch.setattr(runner_module, "DEFAULT_LTSPICE", str(tmp_path / "none.exe"))
+    monkeypatch.setattr(runner_module, "_registry_dirs", list)
+    monkeypatch.setattr(runner_module, "_standard_dirs", list)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+
+
+def fake_exe(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"")
+    return path
+
+
+def test_find_ltspice_order(no_ltspice, tmp_path, monkeypatch):
+    with pytest.raises(FileNotFoundError, match="--ltspice"):
+        find_ltspice()
+    standard = fake_exe(tmp_path / "std" / "XVIIx64.exe")
+    monkeypatch.setattr(runner_module, "_standard_dirs", lambda: [standard.parent])
+    assert find_ltspice() == standard
+    registered = fake_exe(tmp_path / "reg" / "LTspice.exe")
+    monkeypatch.setattr(runner_module, "_registry_dirs", lambda: [Path(""), tmp_path / "gone", registered.parent])
+    assert find_ltspice() == registered
+    if sys.platform == "win32":
+        assert find_ltspice() != (on_path := fake_exe(tmp_path / "bin" / "LTspice.exe"))
+        assert find_ltspice() == on_path
+    default = fake_exe(tmp_path / "none.exe")
+    assert find_ltspice() == default
+    from_env = fake_exe(tmp_path / "env" / "LTspice.exe")
+    monkeypatch.setenv(runner_module.LTSPICE_ENV, str(from_env))
+    assert find_ltspice() == from_env
+    assert find_ltspice(str(standard)) == standard
+    assert find_ltspice(str(standard.parent)) == standard  # 也接受安装目录
+
+
+def test_explicit_path_never_falls_back(tmp_path):
+    with pytest.raises(FileNotFoundError, match="指定的"):
+        find_ltspice(str(tmp_path / "typo.exe"))
+
+
+@pytest.mark.ltspice
+def test_registry_detection_on_this_machine(ltspice_exe, monkeypatch):
+    if not runner_module._registry_dirs():
+        pytest.skip("LTspice 未在注册表登记")
+    monkeypatch.delenv(runner_module.LTSPICE_ENV, raising=False)
+    monkeypatch.setattr(runner_module, "DEFAULT_LTSPICE", "Z:/none.exe")
+    assert find_ltspice().is_file()

@@ -90,14 +90,14 @@ options:
     - {id: nrst-noise, text: 射频干扰耦合到 NRST 走线，复位脚被瞬间拉低}
     - {id: ldo-limit, text: LDO 输出电流能力不足，发射期间进入限流或热保护}
     - {id: input-drop, text: 5 V 输入线阻过大，发射时 VIN 跌落使 LDO 失去压差}
-    - {id: bulk-missing, text: VDD 储能电容 C2 漏焊或容量严重不足，负载阶跃瞬间电压跌落}
+    - {id: bulk-missing, text: VDD 储能电容 C2 漏焊或容量严重不足}
     - {id: fw-watchdog, text: 发射函数阻塞时间过长，看门狗超时后复位单片机}
   fixes:
-    - {id: fit-bulk, text: 按设计补焊 C2（47 uF 低 ESR），并复测发射瞬间的 VDD 最低值}
-    - {id: local-decap, text: 在射频模块供电脚就近增加 10 uF 加 100 nF，并缩短供电回路}
-    - {id: disable-bor, text: 在量产固件中关闭 BOR，避免欠压复位}
+    - {id: fit-bulk, text: 按设计补焊 C2，并复测发射瞬间的 VDD 最低值}
+    - {id: local-decap, text: 在射频模块供电脚就近增加 10 uF 与 100 nF}
+    - {id: disable-bor, text: 在量产固件中关闭 BOR，并放宽看门狗超时，避免误复位}
     - {id: nrst-cap, text: 把 NRST 滤波电容从 100 nF 加大到 10 uF}
-    - {id: bigger-ldo, text: 换用 2 A 输出的 LDO，其余保持不变}
+    - {id: bigger-ldo, text: 换用 2 A 输出的 LDO，保证发射期间有足够的电流余量}
 
 scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
 

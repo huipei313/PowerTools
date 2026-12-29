@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "record_id": "2026-01-15_demo-buck_vin12-io3p0_001",
+  "source_type": "mock_demo",
+  "source_label": "MOCK DEMO（虚构演示数据，非实测）",
+  "project": {
+    "id": "demo-buck",
+    "name": "虚拟降压模块示例"
+  },
+  "condition": {
+    "id": "vin12-io3p0",
+    "label": "12 V / 3.0 A",
+    "params": {
+      "Vin_set": 12.0,
+      "Io_set": 3.0
+    }
+  },
+  "test_date": "2026-01-15",
+  "recorded_at": "2026-12-27T02:20:27+08:00",
+  "readings": {
+    "dut": "DEMO-01",
+    "instruments": "虚构示波器、虚构电子负载",
+    "Vin": 12.0,
+    "Iin": 1.3225,
+    "Vout": 5.002,
+    "Iout": 3.0,
+    "Vpp": 16.4,
+    "dT": 21.6,
+    "t_dead": 40.0,
+    "probe": "接地弹簧"
+  },
+  "units": {
+    "Vin": "V",
+    "Iin": "A",
+    "Vout": "V",
+    "Iout": "A",
+    "Vpp": "mV",
+    "dT": "°C",
+    "t_dead": "ns"
+  },
+  "derived": {
+    "efficiency": {
+      "value": 94.55576559546314,
+      "unit": "%",
+      "formula": "(Vout * Iout) / (Vin * Iin) * 100",
+      "error": null
+    },
+    "loss": {
+      "value": 0.8640000000000008,
+      "unit": "W",
+      "formula": "Vin * Iin - Vout * Iout",
+      "error": null
+    },
+    "ripple_pct": {
+      "value": 0.32786885245901637,
+      "unit": "%",
+      "formula": "Vpp / 1000 / Vout * 100",
+      "error": null
+    }
+  },
+  "warnings": [],
+  "tags": [
+    "常温"
+  ],
+  "notes": "",
+  "images": [
+    {
+      "file": "2026-01-15_demo-buck_vin12-io3p0_001_img01.png",
+      "kind": "scope",
+      "media_type": "image/png",
+      "bytes": 4216,
+      "sha256": "3b76781a1628f413e7114c16a1a09520b15a7206bdb1866c4db73a8d674e68f5"
+    }
+  ]
+}

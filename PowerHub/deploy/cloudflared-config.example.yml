@@ -1,0 +1,37 @@
+# Cloudflare Tunnel（cloudflared）单端口多子域名示例配置
+# 使用前请将 <TUNNEL_UUID>、<USER>、example.com 替换为你的真实信息
+# 强烈建议同时在 Cloudflare Zero Trust 中为 *.example.com（或以下各域名）开启 Cloudflare Access 登录保护
+
+tunnel: <TUNNEL_UUID>
+credentials-file: C:\Users\<USER>\.cloudflared\<TUNNEL_UUID>.json
+
+ingress:
+  # 统一门户
+  - hostname: tools.example.com
+    service: http://127.0.0.1:8000
+  - hostname: portal.example.com
+    service: http://127.0.0.1:8000
+  - hostname: hub.example.com
+    service: http://127.0.0.1:8000
+
+  # 七大子项目（单端口自动按 Host 头分发，含 WebSocket /ws）
+  - hostname: loop.example.com
+    service: http://127.0.0.1:8000
+  - hostname: debug.example.com
+    service: http://127.0.0.1:8000
+  - hostname: bom.example.com
+    service: http://127.0.0.1:8000
+  - hostname: bench.example.com
+    service: http://127.0.0.1:8000
+  - hostname: plant.example.com
+    service: http://127.0.0.1:8000
+  - hostname: radar.example.com
+    service: http://127.0.0.1:8000
+  - hostname: spice.example.com
+    service: http://127.0.0.1:8000
+
+  # 也可用泛子域名简化（需 DNS 添加 CNAME *.example.com -> <TUNNEL_UUID>.cfargotunnel.com）
+  # - hostname: "*.example.com"
+  #   service: http://127.0.0.1:8000
+
+  - service: http_status:404

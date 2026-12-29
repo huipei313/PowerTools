@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import math
-import os
 import shutil
 from pathlib import Path
 
 import pytest
 
-from spicelab.runner import DEFAULT_LTSPICE, WORK_ROOT_ENV
+from spicelab.runner import WORK_ROOT_ENV, find_ltspice
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_TMP = ROOT / ".tmp"
@@ -29,10 +28,10 @@ def work_root(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="session")
 def ltspice_exe():
-    exe = os.environ.get("SPICELAB_LTSPICE", DEFAULT_LTSPICE)
-    if not Path(exe).is_file():
-        pytest.skip(f"未安装 LTspice: {exe}")
-    return exe
+    try:
+        return str(find_ltspice())
+    except FileNotFoundError as exc:
+        pytest.skip(str(exc))
 
 
 @pytest.fixture

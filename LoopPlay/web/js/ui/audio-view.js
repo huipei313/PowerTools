@@ -3,7 +3,7 @@
   'use strict';
   const LP = root.LP, UI = LP.ui, { el, si, COL, metric } = UI, A = LP.audio;
   const $ = (id) => document.getElementById(id), SR = 48000;
-  const num = (key, label, unit, min, max, def, scale) => ({ key, label, unit, min, max, def, scale: scale || 'log', kind: 'num' });
+  const num = (key, label, unit, min, max, def, scale) => ({ key, label, unit, min, max, def, scale: scale || 'log', kind: 'num', bounds: [min, max] });
 
   const MODES = {
     ccm: {
@@ -92,7 +92,7 @@
       const m = w.axes({ rect, x: [0, 4], y: [0, hi], plain: true, unitX: 't / T', unitY: 'iL（归一化）' });
       w.line(m, xs, ys, s.mode === 'CCM' ? COL.c1 : COL.c2, 2.2); w.hline(m, s.avg, COL.text);
       w.text('平均值 ' + s.avg.toFixed(3), rect[0] + 10, m.Y(s.avg) - 10, COL.text);
-      out.push(metric('导通模式', s.mode, s.mode === 'DCM' ? '电流归零，断续' : '电流连续'), metric('导通占比 D1', (s.d1 * 100).toFixed(1) + '%', '续流 ' + (s.d2 * 100).toFixed(1) + '%'), metric('播放基频', si(st.tone.f0, 4, 'Hz'), '真实开关频率已降到可听范围'));
+      out.push(metric('导通模式', s.mode, s.mode === 'DCM' ? '电流归零，断续' : '电流连续'), metric('导通占比 D1', (s.d1 * 100).toFixed(1) + '%', '续流 ' + (s.d2 * 100).toFixed(1) + '%'), metric('播放基频', si(st.tone.f0, 4, 'Hz'), '按比例降频映射至可听范围（非真实开关频率）'));
     } else if (st.mode === 'burst') {
       const y = st.tone.samples, f = p.sweep ? 200 : p.fBurst, n = Math.min(y.length, Math.round(SR * 6 / f)), xs = [], ys = [];
       for (let i = 0; i < n; i++) { xs.push(i / SR); ys.push(y[i]); }
@@ -173,7 +173,8 @@
     $('au-play').addEventListener('click', () => toggle());
     $('au-wav').addEventListener('click', wav);
     $('au-vol').addEventListener('input', volume);
-    new ResizeObserver(() => requestAnimationFrame(draw)).observe(document.querySelector('#audio-view .plots'));
+    const ro = new ResizeObserver(() => requestAnimationFrame(draw));
+    for (const c of document.querySelectorAll('#audio-view canvas')) ro.observe(c);
   }
 
   UI.audioView = {

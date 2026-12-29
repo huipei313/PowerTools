@@ -37,6 +37,10 @@ BUILTIN: dict[str, dict[str, str]] = {
         "web": "virtualplant.protocols.web:WebConsole",
         "vofa": "virtualplant.protocols.vofa:VofaStream",
         "scpi": "virtualplant.protocols.scpi:ScpiServer",
+        "recorder": "virtualplant.protocols.recorder:Recorder",
+    },
+    "metric": {
+        "basic": "virtualplant.records:basic_metrics",
     },
     "frame": {
         "justfloat": "virtualplant.protocols.vofa:encode_justfloat",

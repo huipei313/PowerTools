@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import math
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,7 @@ class Effects:
     def __init__(self) -> None:
         self.param_scale: dict[str, float] = {}
         self.param_add: dict[str, float] = {}
-        self.param_set: dict[str, float] = {}
+        self.param_set: dict[str, tuple[float, float]] = {}  # 目标值、强度
         self.sensor_gain: dict[str, float] = {}
         self.sensor_bias: dict[str, float] = {}
         self.sensor_noise: dict[str, float] = {}
@@ -110,6 +111,13 @@ class Fault(ABC):
             return 0.0
         return min(1.0, age / self.ramp) if self.ramp > 0 else 1.0
 
+    def next_pulse(self, t: float) -> tuple[float, float] | None:
+        """t 时刻起（含）下一个脉冲的开始时刻与持续时间；非脉冲故障返回 None。"""
+        if self.active_since is None or not self.pulse_period:
+            return None
+        k = math.ceil((t - self.active_since) / self.pulse_period - 1e-6)
+        return self.active_since + max(0, k) * self.pulse_period, self.pulse_duty * self.pulse_period
+
     def describe(self) -> dict:
         return {"id": self.id, "label": self.label, "type": self.type, "target": self.target,
                 "description": self.description, "auto": self.auto}
@@ -128,7 +136,6 @@ class ParamDrift(Fault):
         if "value" not in raw:
             raise ConfigError(f"{where} 缺少字段：value")
         self.value = number(raw["value"], f"{where}.value")
-        self.nominal = ctx.params[self.target].value
 
     def apply(self, fx, k):
         if self.mode == "scale":
@@ -136,7 +143,7 @@ class ParamDrift(Fault):
         elif self.mode == "add":
             fx.param_add[self.target] = fx.param_add.get(self.target, 0.0) + self.value * k
         else:
-            fx.param_set[self.target] = self.nominal + (self.value - self.nominal) * k
+            fx.param_set[self.target] = (self.value, k)
 
 
 class Overload(ParamDrift):
@@ -257,6 +264,7 @@ class FaultEngine:
         for fault in self.faults.values():
             fault.active_since, fault.armed, fault.k = None, fault.auto, 0.0
         self.effects = Effects()
+        self.events.clear()
         self._refresh()
 
     def active(self) -> list[str]:

@@ -4,6 +4,7 @@ web/js/schema.js 是同一套规则的浏览器版本，tests/ 会比对两者�
 """
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -14,7 +15,12 @@ _ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 
 
 def _is_num(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _check(spec, value, path, issues):
@@ -91,7 +97,9 @@ def _check_scalar(spec, value):
         return None if isinstance(value, bool) else "应为 true / false"
     if kind == "point":
         ok = isinstance(value, list) and len(value) == 2 and all(map(_is_num, value))
-        return None if ok else "应为 [x, y] 两个数字"
+        if not ok:
+            return "应为 [x, y] 两个数字"
+        return "宽和高都必须大于 0" if "gt" in spec and min(value) <= spec["gt"] else None
     if not _is_num(value):
         return "应为数字"
     if kind == "int" and value != int(value):
@@ -354,7 +362,7 @@ class _Semantics:
         for cause in answer["why_not"]:
             if cause not in causes or cause == answer["cause"]:
                 self.add(f"answer.why_not.{cause}", "只能解释存在的错误选项")
-        if sum(case["scoring"].values()) != 100:
+        if abs(sum(case["scoring"].values()) - 100) > 1e-6:
             self.add("scoring", "四项权重之和必须为 100")
         if len(answer["evidence"]) > case["budget"]:
             self.add("answer.evidence", "关键证据数量超过了测量步数预算")
@@ -373,11 +381,14 @@ class _Semantics:
         if kind not in self.inst:
             return "该病例没有提供这种仪器"
         if kind == "thermal":
-            return None
+            return "该测量会触发危险规则" if self.first_hazard({"instrument": "thermal"}) else None
         if kind == "psu":
             limits = [s["amps"] for s in self.inst["psu"]["limits"]]
             if "limit" in item and item["limit"] not in limits:
                 return "limit 不是已定义的限流档位"
+            usable = [item["limit"]] if "limit" in item else limits
+            if all(self.first_hazard({"instrument": "psu", "limit": amps}) for amps in usable):
+                return "该测量会触发危险规则"
             return None
         node, ref = item.get("node"), item.get("ref")
         if node not in self.nodes or ref not in self.nodes or node == ref:

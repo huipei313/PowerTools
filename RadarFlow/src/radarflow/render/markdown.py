@@ -11,7 +11,7 @@ def esc(text: str) -> str:
     text = " ".join(str(text).split())
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     text = re.sub(r"([\\`*_\[\]|~#])", r"\\\1", text)
-    return re.sub(r"^([-+]|\d+(?=[.)]))", lambda m: "\\" + m[0] if m[0] in "-+" else m[0] + "\\", text)
+    return re.sub(r"^([-+=]|\d+(?=[.)]))", lambda m: "\\" + m[0] if m[0] in "-+=" else m[0] + "\\", text)
 
 
 def link(url: str, label: str | None = None) -> str:
@@ -65,9 +65,10 @@ def render_entity(result: dict) -> str:
                                f"提交者 {esc('、'.join(c['agents']))}，来源：{refs}")
     out += pending or ["无。"]
 
-    conflicts = [e for e in result["log"] if e["kind"] == "conflict"]
-    others = [e for e in result["log"] if e["kind"] != "conflict"]
-    out += ["", "## 冲突记录", ""] + ([_entry(e) for e in conflicts] or ["无。"])
+    differences = ("conflict", "variation")
+    conflicts = [e for e in result["log"] if e["kind"] in differences]
+    others = [e for e in result["log"] if e["kind"] not in differences]
+    out += ["", "## 冲突与差异记录", ""] + ([_entry(e) for e in conflicts] or ["无。"])
     out += ["", "## 审核与剔除日志", ""] + ([_entry(e) for e in others] or ["无。"])
 
     out += ["", "## 已核验字段的来源", ""]
@@ -96,4 +97,6 @@ def render_radar(result: dict) -> str:
     out += ["## 过滤日志", ""]
     out += [f"- {d['reason']}：{esc(d['title'])}" + (f"（{esc(d['detail'])}）" if d["detail"] else "")
             for d in result["dropped"]] or ["无。"]
+    if result["ignored_audits"]:
+        out += ["", "## 被忽略的审核记录", ""] + [f"- {esc(m)}" for m in result["ignored_audits"]]
     return "\n".join(out) + "\n"

@@ -9,10 +9,12 @@ import unicodedata
 from collections import Counter
 from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
 from radarflow import PENDING, RadarError
+from radarflow.audit import VERDICTS, parse_date
 from radarflow.config import KeywordRule, Topic
 from radarflow.inputs import Document, data_kind, read_json
 from radarflow.urls import UrlError, canonical_key, host_matches, host_of, safe_url
@@ -23,6 +25,7 @@ DROP_REASONS = {
     "bad_url": "缺少有效原文链接",
     "off_domain": "链接不属于该关注源域名",
     "audit_rejected": "交叉审核未通过",
+    "audit_split": "审核意见相互矛盾",
     "excluded": "命中排除规则",
     "no_keyword": "未命中关键词",
     "too_old": "超出时间窗口",
@@ -33,11 +36,16 @@ DROP_REASONS = {
 }
 
 
+_NUMBERS = re.compile(r"\d+|[〇零一二两三四五六七八九十百千]+")
+
+
 def matches_keyword(text: str, keyword: str) -> bool:
     text, keyword = (unicodedata.normalize("NFKC", s).casefold() for s in (text, keyword))
-    # Latin keywords need boundaries ("AI" must not hit "maintain"); CJK has none.
-    left = r"(?<![a-z0-9])" if re.match(r"[a-z0-9]", keyword) else ""
-    right = r"(?![a-z0-9])" if re.search(r"[a-z0-9]$", keyword) else ""
+    # "AI" must not hit "maintain" nor "5G" hit "15G", but "STM32" should hit "STM32H7". CJK has no boundaries.
+    def same_class(char: str) -> str:
+        return "[a-z]" if re.match("[a-z]", char) else "[0-9]" if re.match("[0-9]", char) else ""
+    left, right = same_class(keyword[0]), same_class(keyword[-1])
+    left, right = left and f"(?<!{left})", right and f"(?!{right})"
     return re.search(left + re.escape(keyword) + right, text) is not None
 
 
@@ -46,8 +54,9 @@ def _title_key(title: str) -> str:
 
 
 def similar_titles(a: str, b: str, threshold: float) -> bool:
-    # "v1.2 released" and "v1.3 released" are near-identical strings but different news.
-    if re.findall(r"\d+", a) != re.findall(r"\d+", b):
+    # "v1.2 released" / "v1.3 released" or 第一期 / 第二期 are near-identical strings but different news.
+    a, b = (unicodedata.normalize("NFKC", t) for t in (a, b))
+    if _NUMBERS.findall(a) != _NUMBERS.findall(b):
         return False
     key_a, key_b = _title_key(a), _title_key(b)
     if not key_a or not key_b:
@@ -68,6 +77,15 @@ def _published(value: Any) -> date | None:
     try:
         return datetime.fromisoformat(text).date()
     except ValueError:
+        pass
+    try:
+        # A month without a day stays unknown: parse_date returns YYYY-MM, which fails here.
+        return date.fromisoformat(parse_date(text))
+    except ValueError:
+        pass
+    try:
+        return parsedate_to_datetime(text).date()  # RSS pubDate, e.g. "Fri, 09 Jan 2026 08:00:00 GMT"
+    except (ValueError, TypeError, IndexError, OverflowError):
         return None
 
 
@@ -90,9 +108,10 @@ class History:
         oldest = today - timedelta(days=days)
         return [e for e in self.entries if _published(e["date"]) >= oldest]
 
-    def commit(self, cards: list[dict], today: date, days: int) -> None:
+    def commit(self, cards: list[dict], today: date, days: int, kind: str) -> None:
         entries = self.active(today, days)
-        entries += [{"key": c["key"], "title": c["title"], "date": today.isoformat()} for c in cards]
+        entries += [{"key": c["key"], "title": c["title"], "date": today.isoformat(), "data_kind": kind}
+                    for c in cards]
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_name(self.path.name + ".tmp")
         temp.write_text(json.dumps({"schema_version": 1, "topic": self.topic_id, "entries": entries},
@@ -105,21 +124,41 @@ def _match(rules: tuple[KeywordRule, ...], text: str) -> list[KeywordRule]:
     return sorted(hits, key=lambda r: -r.weight)
 
 
-def _verdicts(documents: list[Document]) -> dict[str, tuple[set[str], list[str]]]:
-    out: dict[str, tuple[set[str], list[str]]] = {}
+def _url_key(record: Any) -> str | None:
+    try:
+        return canonical_key(safe_url(record.get("url"), allow_reserved=True)) if isinstance(record, dict) else None
+    except UrlError:
+        return None
+
+
+def _verdicts(documents: list[Document]) -> tuple[dict[str, tuple[set[str], list[str]]], list[str]]:
+    """Verdicts and reasons per item, plus a log of the audit records that were ignored."""
+    collectors: dict[str | None, set[str]] = {}
     for doc in documents:
-        for record in doc.records if doc.kind == "audit" else []:
-            if not isinstance(record, dict) or record.get("verdict") not in ("confirmed", "rejected", "uncertain"):
+        for record in doc.records if doc.kind == "radar" else []:
+            collectors.setdefault(_url_key(record), set()).add(doc.agent)
+    out: dict[str, tuple[set[str], list[str]]] = {}
+    ignored: list[str] = []
+    for doc in documents:
+        for index, record in enumerate(doc.records if doc.kind == "audit" else []):
+            key = _url_key(record)
+            if key is None:
+                problem = "缺少有效 URL"
+            elif record.get("verdict") not in VERDICTS:
+                problem = "verdict 无效"
+            elif key not in collectors:
+                problem = "审核的链接不在采集结果中"
+            elif doc.agent in collectors[key]:
+                problem = "采集者不能审核自己提交的条目"
+            else:
+                verdicts, reasons = out.setdefault(key, (set(), []))
+                verdicts.add(record["verdict"])
+                label = {"confirmed": "确认", "rejected": "否决", "uncertain": "无法确认"}[record["verdict"]]
+                reason = _line(record.get("reason"))
+                reasons.append(f"{doc.agent} {label}" + (f"：{reason}" if reason else ""))
                 continue
-            try:
-                key = canonical_key(safe_url(record.get("url"), allow_reserved=True))
-            except UrlError:
-                continue
-            verdicts, reasons = out.setdefault(key, (set(), []))
-            verdicts.add(record["verdict"])
-            if _line(record.get("reason")):
-                reasons.append(_line(record["reason"]))
-    return out
+            ignored.append(f"{doc.name} records[{index}]（{doc.agent}）：{problem}，已忽略该审核")
+    return out, ignored
 
 
 def build(topic: Topic, documents: list[Document], generated_at: str, today: date, history: History) -> dict:
@@ -127,7 +166,7 @@ def build(topic: Topic, documents: list[Document], generated_at: str, today: dat
     kind = data_kind(documents)
     sources = {s.id: s for s in topic.sources}
     order = {s.id: i for i, s in enumerate(topic.sources)}
-    verdicts = _verdicts(documents)
+    verdicts, ignored_audits = _verdicts(documents)
     candidates, dropped, total = [], [], 0
 
     def drop(reason: str, title: str = "", url: str = "", source: str = "", detail: str = "") -> None:
@@ -157,7 +196,7 @@ def build(topic: Topic, documents: list[Document], generated_at: str, today: dat
                 continue
             audit, reasons = verdicts.get(key, (set(), []))
             if "rejected" in audit:
-                drop("audit_rejected", **info, detail="；".join(reasons))
+                drop("audit_split" if "confirmed" in audit else "audit_rejected", **info, detail="；".join(reasons))
                 continue
             summary = _line(record.get("summary"))
             text = f"{title}\n{summary}"
@@ -190,10 +229,11 @@ def build(topic: Topic, documents: list[Document], generated_at: str, today: dat
             })
 
     candidates.sort(key=lambda c: (
-        -c["score"], -(date.fromisoformat(c["published_at"]).toordinal() if c["published_at"] != PENDING else 0),
+        -c["score"], c["summary"] == PENDING, -(date.fromisoformat(c["published_at"]).toordinal() if c["published_at"] != PENDING else 0),
         order[c["source_id"]], c["key"]))
 
-    past = history.active(today, rules.history_days)
+    # Entries from mock runs must never hide real news, and vice versa.
+    past = [e for e in history.active(today, rules.history_days) if e.get("data_kind", kind) == kind]
     past_keys = {e["key"] for e in past}
     cards: list[dict] = []
     unique: list[dict] = []
@@ -209,10 +249,11 @@ def build(topic: Topic, documents: list[Document], generated_at: str, today: dat
         if twin:
             drop("duplicate", **info, detail=f"与「{twin['title']}」重复")
             continue
-        unique.append(item)
         if len(cards) >= rules.max_items or per_source[item["source_id"]] >= rules.max_per_source:
             drop("over_limit", **info)
             continue
+        # Only selected items block their twins; one cut by max_per_source must not hide another source's copy.
+        unique.append(item)
         per_source[item["source_id"]] += 1
         date_note = f"（发布日期{PENDING}）" if item["published_at"] == PENDING else ""
         item["lines"] = [f"【{item['tag']}】{item['title']}", item["summary"] + date_note, item["url"]]
@@ -225,5 +266,5 @@ def build(topic: Topic, documents: list[Document], generated_at: str, today: dat
         "summary": {"candidates": total, "cards": len(cards), "dropped": len(dropped),
                     "dropped_by_reason": dict(counts),
                     "redactions": sum(d.redactions for d in documents)},
-        "cards": cards, "dropped": dropped,
+        "cards": cards, "dropped": dropped, "ignored_audits": ignored_audits,
     }

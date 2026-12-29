@@ -162,3 +162,53 @@ def test_envelope_is_checked(entity_config):
         document(topic, "collect", "c1", [], "real")
     with pytest.raises(RadarError, match="kind"):
         document(topic, "radar", "c1", [])
+
+
+def test_tolerated_difference_is_logged_and_audited_value_is_shown(entity_config):
+    collected = {"c1": [claim("1000 人", A, field="size")], "c2": [claim("1030 人", B, field="size")]}
+    result = merge(entity_config, collected, [verdict("1030人", "confirmed", "size")])
+    assert cell(result, "size")["value"] == "1030 人"
+    assert "variation" in kinds(result) and result["summary"]["conflicts"] == 0
+
+
+def test_verdict_goes_to_the_group_holding_the_exact_value(entity_config):
+    # 105 is merged with 100 but numerically closer to 109.
+    collected = {f"c{v}": [claim(v, A, field="size")] for v in (100, 105, 109)}
+    states = {c["value"]: c["state"] for c in cell(
+        merge(entity_config, collected, [verdict(105, "rejected", "size")]), "size")["candidates"]}
+    assert states == {"100": "rejected", "109": "unaudited"}
+
+
+def test_collector_cannot_veto_a_rival_value(entity_config):
+    topic = parse_topic(entity_config)
+    docs = [document(topic, "collect", "a", [claim("10", A)]), document(topic, "collect", "b", [claim("12", B)]),
+            document(topic, "audit", "a", [verdict("12", "rejected")]),
+            document(topic, "audit", "x", [verdict("10", "confirmed")])]
+    result = audit.merge(topic, docs, "now")
+    assert_pending(result, "conflict")
+    assert "self_audit" in kinds(result)
+
+
+@pytest.mark.parametrize("first,second,same", [
+    (".5 V", "0.5V", True), ("100 mA", "0.1 A", True), ("2.4 GHz", "2400 MHz", True), ("10 µs", "10 us", True),
+    ("4.7 kΩ", "4700 Ω", True), ("1.2万人", "12,000 人", True), ("3 亿元", "30000 万元", True), ("50 Stars", "50 stars", True),
+    ("5 mW", "5 MW", False), ("100 Mb/s", "100 MB/s", False), ("10 Mbps", "10 MBps", False), ("5 V", "5 A", False),
+    ("5 m", "5 M", False), ("5 kg", "5000 g", False)])
+def test_units(entity_config, first, second, same):
+    result = merge(entity_config, {"c1": [claim(first, A, field="size")], "c2": [claim(second, B, field="size")]})
+    assert (len(cell(result, "size")["candidates"]) == 1) is same
+
+
+def test_chained_tolerance_split_is_explained(entity_config):
+    rows = {f"c{i}": [claim(v, A, field="size")] for i, v in enumerate((10.0, 10.4, 10.8))}
+    result = merge(entity_config, rows)
+    assert_pending(result, "conflict", "size")
+    assert any(e["kind"] == "conflict" and "组内最小值" in e["message"] for e in result["log"])
+    apart = merge(entity_config, {"c1": [claim(10, A, field="size")], "c2": [claim(20, A, field="size")]})
+    assert not any("组内最小值" in e["message"] for e in apart["log"])
+
+
+def test_redacted_text_is_never_a_verified_value(entity_config):
+    # Two different credentials look identical once redacted.
+    result = merge(entity_config, {"c1": [claim("api_key=fakeFAKE1", A)]}, [verdict("api_key=fakeFAKE2", "confirmed")])
+    assert_pending(result, "missing")

@@ -94,7 +94,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 24px; }
 .steps-cells i { width: 9px; height: 20px; border-radius: 2px; background: var(--ch1); }
 .steps-cells i.spent { background: var(--mat-line); }
 .bench { display: grid; grid-template-columns: minmax(0, 1fr) 460px; gap: 20px; align-items: start; }
-.col { display: grid; gap: 20px; min-width: 0; }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .sheet { background: var(--sheet); color: var(--ink); border-radius: 4px; padding: 18px 20px; }
 .sheet h2 { font-size: 16px; margin-bottom: 6px; }
 .symptom p + p { margin-top: 4px; }
@@ -220,7 +220,10 @@ dialog h2 { font-size: 22px; line-height: 1.4; margin: 2px 0 10px; }
   dialog[open].trip { animation: jolt .32s linear; }
   @keyframes jolt { 20% { transform: translate(-9px, 4px); } 45% { transform: translate(8px, -5px); } 70% { transform: translate(-5px, 2px); } }
 }
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
+  .bench { grid-template-columns: minmax(0, 1fr) 390px; }
+}
+@media (max-width: 960px) {
   .bench { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {

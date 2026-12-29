@@ -81,11 +81,11 @@ instruments:
       - {node: REF, ground: SGND, window: 1.0, wave: {type: hiccup, level: 2.5, period: 0.4, on_time: 0.052, rise: 0.008, fall_tau: 0.04, noise: 0.01}}
       - {node: OPA, ground: SGND, window: 1.0, wave: {type: hiccup, level: 3.65, period: 0.4, on_time: 0.052, rise: 0.008, fall_tau: 0.04, noise: 0.02}}
       - {node: CATH, ground: SGND, window: 1.0, wave: {type: hiccup, level: 2.55, period: 0.4, on_time: 0.052, rise: 0.008, fall_tau: 0.04, noise: 0.02}}
-      - {node: SEC, ground: SGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: pwm, low: -78.0, high: 5.2, freq: 65000, duty: 0.9, phase: 0.2, edge_ns: 40}}
+      - {node: SEC, ground: SGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: pwm, low: -78.0, high: 5.2, freq: 65000, duty: 0.94, phase: 0.16, edge_ns: 40}}
       - {node: HV, ground: HGND, window: 0.05, wave: {type: ripple, level: 311, pp: 4, freq: 100, noise: 0.5}}
-      - {node: DRAIN, ground: HGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: pwm, low: 0, high: 330, freq: 65000, duty: 0.9, phase: 0.2, edge_ns: 40, ring_freq: 5.0e+6, ring_amp: 70, ring_tau: 6.0e-7}}
-      - {node: GATE, ground: HGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: pwm, low: 0, high: 12, freq: 65000, duty: 0.1, phase: 0.1, edge_ns: 60}}
-      - {node: CS, ground: HGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: ramp, freq: 65000, duty: 0.1, phase: 0.1, start: 0.02, peak: 0.24, lead_spike: 0.12, noise: 0.004}}
+      - {node: DRAIN, ground: HGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: pwm, low: 0, high: 330, freq: 65000, duty: 0.94, phase: 0.16, edge_ns: 40, ring_freq: 5.0e+6, ring_amp: 70, ring_tau: 6.0e-7}}
+      - {node: GATE, ground: HGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: pwm, low: 0, high: 12, freq: 65000, duty: 0.06, phase: 0.1, edge_ns: 60}}
+      - {node: CS, ground: HGND, window: 4.0e-5, trigger: 开关工作期间, wave: {type: ramp, freq: 65000, duty: 0.06, phase: 0.1, start: 0.02, peak: 0.24, lead_spike: 0.12, noise: 0.004}}
       - {node: VCC, ground: HGND, window: 1.0, wave: {type: pwl, points: [[0, 9], [0.34, 16], [0.4, 9]], period: 0.4, noise: 0.05}}
       - {node: FB, ground: HGND, window: 1.0, wave: {type: hiccup, level: 1.2, period: 0.4, on_time: 0.052, rise: 0.008, fall_tau: 0.04, noise: 0.01}}
   thermal:
@@ -129,16 +129,16 @@ hazards:
 
 options:
   causes:
-    - {id: fb-top-low, text: 输出采样分压上臂 R1 实装阻值偏小约十倍，环路把输出稳在过低的电压}
+    - {id: fb-top-low, text: 分压上臂 R1 实装阻值偏小约十倍，稳压目标被设低}
     - {id: out-short, text: 输出端短路或严重过载，控制器触发过流保护后反复重启}
     - {id: core-sat, text: 变压器 T1 磁芯饱和，CS 电流尖峰越限使控制器提前关断}
     - {id: startup-weak, text: 启动电阻或 VCC 电容失效，U1 得不到足够的能量完成启动}
     - {id: opto-open, text: 光耦 U2 开路或 CTR 严重衰减，反馈中断后触发输出过压保护}
   fixes:
     - {id: replace-r1, text: 把 R1 换成 86.6 kΩ 1%，并核对同批料盘与贴片丝印}
-    - {id: verify-output, text: 换件后先空载限流上电，确认 VOUT 约 24 V 且 VCC 稳定，再加载}
-    - {id: bigger-vcc-cap, text: 加大 VCC 电容，让控制器撑过欠压}
-    - {id: lower-rcs, text: 把 R4 减半，提高过流保护门限}
+    - {id: verify-output, text: 换件后空载限流上电，确认 VOUT 约 24 V 再加载}
+    - {id: bigger-vcc-cap, text: 加大 VCC 电容并减小启动电阻，让控制器撑过每次欠压}
+    - {id: lower-rcs, text: 把 R4 减半以提高过流保护门限，避免启动阶段被误保护}
     - {id: bigger-core, text: 更换更大的磁芯并加大气隙}
 
 scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}

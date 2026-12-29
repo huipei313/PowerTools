@@ -38,7 +38,7 @@ faults:
   - {id: ov_latch, label: 过压锁存, type: trip, target: ovp}
   - {id: web_loss, label: 网页波形丢包 20%, type: comm_loss, target: web, probability: 0.2}
 
-roles: {voltage_set: vset, voltage: v_meas, current: i_l, load: r_load}
+roles: {voltage_set: vset, voltage: v_meas, current: i_l, load_resistance: r_load}
 
 channels:
   - {signal: v_c, label: 电容电压, unit: V, per_div: 2, position: -2}

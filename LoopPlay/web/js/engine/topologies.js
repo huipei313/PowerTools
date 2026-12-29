@@ -35,6 +35,8 @@
       const disc = b * b - 4 * a * c;
       if (disc < 0) throw new Error('寄生电阻过大，无法建立该输出电压');
       const q = (b + Math.sqrt(disc)) / (2 * a);
+      // ESR 压降超过输入电压时方程只剩 D ≥ 1 的非物理解（电感电流为负或无穷）。
+      if (!(q > 0)) throw new Error('寄生电阻过大，占空比将达到 100%');
       D = 1 - q;
       if (!(D > 0)) throw new Error('该升压拓扑需要 Vout > Vin');
     }
@@ -133,7 +135,8 @@
     const Vo = V(f, R), Ir = Vo / R, hf = f * 1e-5, hR = R * 1e-5;
     const dVdf = (V(f + hf, R) - V(f - hf, R)) / (2 * hf);
     const dVdR = (V(f, R + hR) - V(f, R - hR)) / (2 * hR);
-    const ro = Math.max(0, dVdR * R * R / (Vo - dVdR * R));
+    // 输出电压对负载的相对灵敏度，理论上在 [0, 1)；恰在 fr/√(1+Ln) 时趋于 1（恒流源），须防差分噪声越过 1 而变号。
+    const sens = Math.min(1 - 1e-9, Math.max(0, dVdR * R / Vo)), ro = R * sens / (1 - sens);
     const af = dVdf * (R + ro) / R, rs = ro + Math.max(1e-6, p.rW || 0);
     const rC = Math.max(0, p.rC || 0), Co = p.Co, Vg = p.Vin;
     // ir = (af·f + (Vo/Vg)·vg − vo)/rs；vo = vC + rC·(ir − io − vo/R)

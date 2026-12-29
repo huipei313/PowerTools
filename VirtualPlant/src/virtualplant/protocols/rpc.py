@@ -10,6 +10,7 @@ from typing import Any
 
 from .. import __version__
 from ..errors import ConfigError, OutputLockedError, ParamValueError, UnknownNameError
+from ..export import export_params
 from ..hub import Hub
 
 log = logging.getLogger(__name__)
@@ -122,6 +123,8 @@ def register_core(rpc: RpcDispatcher, hub: Hub, adapters: Callable[[], list]) ->
     rpc.register("param.get", param_get)
     rpc.register("param.set", param_set)
     rpc.register("param.reset", then_state(hub.reset_params))
+    rpc.register("param.export", lambda: {"name": f"virtualplant_sim_{hub.sim.preset.name}_params.txt",
+                                          "text": export_params(hub.sim)})
     rpc.register("output.set", then_state(lambda on: hub.set_output(flag(on), "JSON-RPC")))
     rpc.register("protection.clear", then_state(hub.clear_trip))
     rpc.register("fault.list", lambda: [f.describe() | {"active": f.active_since is not None}

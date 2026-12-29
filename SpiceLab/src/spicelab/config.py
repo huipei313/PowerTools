@@ -112,6 +112,7 @@ class OptimizeConfig:
     seed: int
     snap_neighbors: int
     max_snap_combos: int
+    use_margin: bool
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,7 @@ class ExperimentConfig:
     ltspice: str | None = None
     timeout_s: float = 60.0
     workers: int = 4
+    threads: int = 1
     keep_failed_logs: bool = True
     grid: GridConfig | None = None
     mc: McConfig | None = None
@@ -181,6 +183,12 @@ class _Section:
         if value != int(value) or not low <= value <= high:
             raise ConfigError(f"{self.where}.{key} 应为 {low}~{high} 的整数")
         return int(value)
+
+    def flag(self, key: str, default: bool) -> bool:
+        value = self.raw(key, default)
+        if not isinstance(value, bool):
+            raise ConfigError(f"{self.where}.{key} 应为 true 或 false")
+        return value
 
     def choice(self, key: str, default: Any, options: tuple[str, ...]) -> str:
         value = self.text(key, default)
@@ -380,6 +388,7 @@ def _optimize(section: _Section) -> OptimizeConfig:
         seed=section.integer("seed", 1, 0, 2**31),
         snap_neighbors=section.integer("snap_neighbors", 2, 1, 4),
         max_snap_combos=section.integer("max_snap_combos", 64, 1, 1024),
+        use_margin=section.flag("use_margin", False),
     )
     section.finish()
     return config
@@ -417,6 +426,8 @@ def load_experiment(path: Path) -> tuple[ExperimentConfig, Netlist]:
         raise ConfigError(f"找不到配置文件: {path}")
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    except UnicodeDecodeError:
+        raise ConfigError(f"{path.name} 不是 UTF-8 编码，请另存为 UTF-8") from None
     except yaml.YAMLError as exc:
         raise ConfigError(f"YAML 语法错误: {exc}") from None
     root = _Section(data, path.name)
@@ -436,7 +447,8 @@ def load_experiment(path: Path) -> tuple[ExperimentConfig, Netlist]:
         ltspice=root.text("ltspice", None),
         timeout_s=root.number("timeout_s", 60.0),
         workers=root.integer("workers", 4, 1, 64),
-        keep_failed_logs=bool(root.raw("keep_failed_logs", True)),
+        threads=root.integer("threads", 1, 0, 64),
+        keep_failed_logs=root.flag("keep_failed_logs", True),
         grid=_grid(section("grid")) if root.has("grid") else None,
         mc=_mc(section("mc"), netlist, fixed) if root.has("mc") else None,
         ablation=_ablation(section("ablation")) if root.has("ablation") else None,

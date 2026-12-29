@@ -134,7 +134,9 @@ def run(experiment: Experiment) -> dict[str, Any]:
             else:
                 term = value / scale if objective.goal == "minimize" else -value / scale
             total += objective.weight * term
-        return total + config.penalty * sum(violation(m, record.metrics[m.name]) for m in metrics.values())
+        return total + config.penalty * sum(
+            violation(m, record.metrics[m.name], config.use_margin) for m in metrics.values()
+        )
 
     def evaluate(batch: list[dict[str, float]], phase: str) -> list[Record]:
         records = experiment.evaluate([Point(p, tag=phase) for p in batch])
@@ -161,7 +163,7 @@ def run(experiment: Experiment) -> dict[str, Any]:
     first = evaluate([decode(u) for u in cloud], "global")
     ranked = sorted(zip(map(cost, first), cloud), key=lambda item: item[0])
     best_u = ranked[0][1]
-    if config.max_evals:
+    if config.max_evals and ranked[0][0] < FAILED_COST:  # 全部失败时没有可用起点，不再空跑
         best_u, _ = nelder_mead(
             lambda u: cost(evaluate([decode(u)], "local")[0]), best_u, config.max_evals
         )

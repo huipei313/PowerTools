@@ -237,6 +237,7 @@ RC3_BOOST = dict(R1=1e4, R2=560, C1=5.6e-7, C2=2.2e-9, R3=160, C3=2e-8)
 FILT = dict(enabled=True, stages="2", L1=2.2e-6, C1=2.2e-5, r1=0.01, L2=1e-6, C2=2.2e-5, r2=0.008, damping=True, Rd=0.3, Cd=1e-4)
 UNITY = dict(type="none", params=dict(K=1))
 FREQS = [10, 100, 1e3, 3e3, 6e3, 1e4, 2e4, 3e4, 5e4, 1e5]
+DIGITAL_FREQS = FREQS + [1.5e5, 2e5, 2.4e5]
 
 
 def cfg(kind, params, comp=UNITY, **kw):
@@ -250,7 +251,7 @@ return input.map((c) => {
   const k = LP.schema.normalize(c.cfg), sys = LP.loop.assemble(k);
   const T = (c.freqs || []).map((f) => { const v = LP.loop.evalLoop(sys, f); return LP.math.C.polar(v[0], v[1]); });
   const a = LP.loop.analyze(k);
-  return { T, fc: a.margins.fc, pm: a.margins.pm, rhpz: a.rhpz, ideal: a.idealRhpz, op: a.op, t: a.step.t, y: a.step.y, stable: a.stable, filter: a.filter && { ratio: a.filter.ratio, f: a.filter.f } };
+  return { T, fc: a.margins.fc, pm: a.margins.pm, gm: a.margins.gm, rhpz: a.rhpz, ideal: a.idealRhpz, op: a.op, t: a.step.t, y: a.step.y, stable: a.stable, filter: a.filter && { ratio: a.filter.ratio, f: a.filter.f } };
 });
 """
 
@@ -317,25 +318,35 @@ def main(argv=None) -> int:
     case(lambda r: record("反激 RHPZ（D'²·n²R/2πDL）", r["rhpz"][0], (1 - df) ** 2 * 9 * 3 / (2 * PI * df * FLY["L"])),
          op="cfg", cfg=cfg("flyback", fly0))
 
-    # Tustin + ZOH + 分数延迟
+    # Tustin + ZOH + 分数延迟：采样环路 = 连续环路全部频移混叠项之和（泊松求和）
     ts, delay = 1 / 5e5, 1.3
     pb = PowerStage("buck", BUCK)
+    (a11, a12), (a21, a22) = pb.linear()[0]
+    (b1, b2), (c1, c2) = pb.linear()[1]["d"], pb.linear()[2]["vo"]
 
-    def digital_loop(f):
-        s = 2j * PI * f
-        z = cmath.exp(s * ts)
-        return opamp(2 / ts * (z - 1) / (z + 1), RC3) * pb.tf(f) / BUCK["Vm"] * (1 - 1 / z) / (s * ts) * cmath.exp(-s * delay * ts)
+    def digital_loop(f, terms=60):
+        z, total = cmath.exp(2j * PI * f * ts), 0
+        for k in range(-terms, terms + 1):
+            s = 2j * PI * (f + k / ts)
+            g = (c1 * ((s - a22) * b1 + a12 * b2) + c2 * ((s - a11) * b2 + a21 * b1)) / ((s - a11) * (s - a22) - a12 * a21)
+            total += g * (1 - 1 / z) / (s * ts) * cmath.exp(-s * delay * ts)
+        return opamp(2 / ts * (z - 1) / (z + 1), RC3) * total / BUCK["Vm"]
 
     def check_digital(r):
-        record_max("数字 Type III（Tustin+ZOH+1.3 拍）频响", [(complex(*a), digital_loop(f)) for a, f in zip(r["T"], FREQS)])
+        record_max("数字 Type III（混叠求和，1.3 拍）频响", [(complex(*a), digital_loop(f, 20000)) for a, f in zip(r["T"], DIGITAL_FREQS)])
         fc, pm = crossover(digital_loop, 100, 2.4e5)
         record("数字环 fc", r["fc"], fc)
         record("数字环 PM", r["pm"], pm)
+        lo, hi = fc, 2.4e5  # 相位穿越：-L 的虚部变号
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if cmath.phase(-digital_loop(mid, 2000)) > 0 else (lo, mid)
+        record("数字环 GM", r["gm"], -20 * math.log10(abs(digital_loop(lo, 20000))))
         n = min(len(r["t"]) // 2, 150)
         ys = digital_step(pb, RC3, BUCK["Vm"], 2.5, ts, delay, n)
         pk = max(map(abs, ys))
         record_max("数字环负载阶跃波形（RK4，相对峰值）", [(r["y"][2 * i], ys[i]) for i in range(n)], pk)
-    case(check_digital, op="cfg", freqs=FREQS, cfg=cfg("buck", BUCK, t3(RC3), digital=dict(enabled=True, fs=5e5, delay=delay)))
+    case(check_digital, op="cfg", freqs=DIGITAL_FREQS, cfg=cfg("buck", BUCK, t3(RC3), digital=dict(enabled=True, fs=5e5, delay=delay)))
 
     def check_step(name, ps, rc, vm, amp):
         def check(r):

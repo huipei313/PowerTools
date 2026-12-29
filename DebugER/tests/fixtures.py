@@ -35,6 +35,17 @@ def _drop(*path):
     return change
 
 
+def _trip_on_power(case):
+    when = {"instrument": "psu", "limit_min": 0.1}
+    case["hazards"].append({"id": "surge", "when": when, "effect": "trip", "steps": 0, "score": 5, "title": "t", "message": "m"})
+    case["answer"]["evidence"][0] = {"instrument": "psu", "limit": 0.5, "why": "x"}
+
+
+def _psu_rule(limit_min):
+    when = {"instrument": "psu", "limit_min": limit_min}
+    return {"id": "zero", "when": when, "effect": "trip", "steps": 0, "score": 1, "title": "t", "message": "m"}
+
+
 # 名称: (病例编号, 修改函数, 期望出错的路径)
 NEGATIVE = {
     "missing_field": (1, _drop("symptom"), "symptom"),
@@ -61,6 +72,17 @@ NEGATIVE = {
     "wrong_option_unexplained": (5, _drop("answer", "why_not", "addr-wrong"), "answer.why_not.addr-wrong"),
     "weights_do_not_sum": (5, _set("scoring", "cause", 50), "scoring"),
     "evidence_not_measurable": (5, _set("answer", "evidence", 1, "ref", "SDA_R"), "answer.evidence[1]"),
+    "zero_hazard_limit": (2, _set("hazards", [_psu_rule(0)]), "hazards[0].when.limit_min"),
+    "zero_evidence_limit": (2, _set("answer", "evidence", 0, {"instrument": "psu", "limit": 0, "why": "x"}), "answer.evidence[0].limit"),
+    "zero_psu_step": (2, _set("instruments", "psu", "limits", 0, "amps", 0), "instruments.psu.limits[0].amps"),
+    "proto_field": (2, _set("__proto__", {"id": "x"}), "__proto__"),
+    "proto_reading": (2, _set("instruments", "dmm", "dcv", 0, "values", "__proto__", 1.0), "instruments.dmm.dcv[0].values.__proto__"),
+    "inherited_name_as_node": (2, _set("topology", "components", 1, "pins", "a", "toString"), "topology.components[1].pins.a"),
+    "infinite_number": (1, _set("budget", float("inf")), "budget"),
+    "huge_integer": (1, _set("budget", 10**400), "budget"),
+    "empty_canvas": (2, _set("topology", "size", [0, 500]), "topology.size"),
+    "negative_ic_size": (3, _set("topology", "components", 2, "size", [-100, 60]), "topology.components[2].size"),
+    "psu_evidence_always_trips": (2, _trip_on_power, "answer.evidence[0]"),
     "evidence_triggers_hazard": (6, _set("answer", "evidence", 2, {"instrument": "scope", "node": "TXD", "ref": "PGND", "probes": ["spring"], "why": "x"}), "answer.evidence[2]"),
     "answer_leaked_in_symptom": (5, lambda c: c.update(symptom="其实是" + c["options"]["causes"][0]["text"]), "options.causes"),
 }
@@ -83,6 +105,9 @@ GOOD_YAML = {
     "numbers": "a: [1, -2, 3.5, 1.0e-6, 0x90, .5, 1.]\n",
     "flow_multiline": "a: {b: 1,\n    c: [2,\n      3]}\nd: true\n",
     "strings": "a: 12V 输出\nb: 10k\nc: a:b\nd: {e: x y, f: 1%}\n",
+    "inherited_names": "constructor: 1\ntoString: {valueOf: 2, hasOwnProperty: [3]}\n",
+    "flow_quotes": "a: [x\"y, 'p]q', \"r}s\"]\nb: {k: 'it''s', \"m n\": 1}\n",
+    "nesting_within_limit": "a: " + "[" * 40 + "1" + "]" * 40 + "\n",
     "list_of_lists": "- - 1\n  - 2\n- [3]\n-\n  a: 1\n",
 }
 BAD_YAML = {
@@ -99,6 +124,14 @@ BAD_YAML = {
     "colon_in_plain": "a: b: c\n",
     "two_documents": "a: 1\n---\nb: 2\n",
     "empty": "# nothing\n",
+    "letter_before_quote": "a: [x\"y]z\"]\n",
+    "quote_hides_bracket": "a: [a ', [b' ],\n",
+    "text_runs_past_the_end": "a: [a ', [b' ], c\n",
+    "quote_opens_at_the_end": "a: [a ', [' ],\n",
+    "quote_spans_lines_in_flow": "a: ['one\n  # two', 3]\n",
+    "flow_too_deep": "a: " + "[" * 5000 + "]" * 5000 + "\n",
+    "block_too_deep": "- " * 5000 + "1\n",
+    "unclosed_flow_over_many_lines": "a: [" + "1, 2, 3, 4,\n  " * 20000,
 }
 
 

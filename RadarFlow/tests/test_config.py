@@ -86,3 +86,23 @@ def test_duplicate_yaml_key(tmp_path):
     path.write_text("mode: daily_radar\nmode: entity_audit\n", encoding="utf-8")
     with pytest.raises(RadarError, match="第 2 行"):
         load_topic(path)
+
+
+def test_recursive_yaml_is_a_clean_error(tmp_path):
+    path = tmp_path / "loop.yaml"
+    path.write_text("mode: &a [*a]\n", encoding="utf-8")
+    with pytest.raises(RadarError, match="循环引用"):
+        load_topic(path)
+
+
+@pytest.mark.parametrize("domain", ["127.0.0.1", "10.0.0.1", "a.com-", "localhost"])
+def test_unusable_domains_are_rejected_early(entity_config, radar_config, domain):
+    entity_config["verification"] = {"allowed_domains": [domain]}
+    assert "allowed_domains" in errors(entity_config)
+    radar_config["sources"][0]["domains"] = [domain]
+    assert "sources[0].domains" in errors(radar_config)
+
+
+def test_chinese_domain_matches_its_url_form(entity_config):
+    entity_config["verification"] = {"allowed_domains": ["www.例子.中国"]}
+    assert parse_topic(entity_config).verification.allowed_domains == ("xn--fsqu00a.xn--fiqs8s",)

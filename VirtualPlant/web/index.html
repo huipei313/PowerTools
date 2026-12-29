@@ -18,6 +18,7 @@
 <div id="app" hidden>
   <header>
     <div class="brand">VirtualPlant<span class="sim-badge">虚拟仿真 · 非硬件实测</span></div>
+    <a id="portal-link" class="small" href="#" hidden>← 门户</a>
     <label class="field">预设 <select id="preset"></select></label>
     <label class="field" title="仿真时间与真实时间之比">时间倍率 <input id="speed" type="text" inputmode="decimal" size="6"></label>
     <span id="speed-actual" class="muted"></span>
@@ -29,9 +30,14 @@
   </header>
 
   <div id="trip" class="trip" role="alert" hidden><strong></strong><span></span><button id="trip-clear">清除保护</button></div>
+  <ul id="hints" class="hints" aria-label="提醒"></ul>
 
   <main>
-    <aside id="params" aria-label="参数"></aside>
+    <aside aria-label="参数">
+      <div class="buttons params-tools"><button id="params-export" class="small" title="导出文本，含移植到固件时的换算提醒">导出参数</button><button id="params-reset" class="small" title="全部参数恢复预设默认值">全部恢复默认</button></div>
+      <p id="description" class="muted"></p>
+      <div id="params"></div>
+    </aside>
 
     <section class="center">
       <div class="toolbar">
@@ -66,6 +72,11 @@
 
     <aside class="right">
       <section><h2>故障注入 <button id="fault-clear" class="small">全部清除</button></h2><div id="faults"></div></section>
+      <section id="records" hidden>
+        <h2>调参存档 <label class="small" title="开启输出、注入故障或改参数后自动保存参数、波形与指标"><input id="record-auto" type="checkbox"> 自动</label></h2>
+        <div class="buttons"><button id="record-save" title="保存最近一段波形">立即存档</button><button id="record-compare" disabled title="先各选一条作为 A 和 B">对比 A / B</button></div>
+        <div id="record-list"></div>
+      </section>
       <section id="scpi" hidden>
         <h2>SCPI 终端 <label class="small"><input id="beat" type="checkbox" checked> 自动心跳</label></h2>
         <div id="scpi-log" class="log" role="log"></div>
@@ -75,6 +86,18 @@
       <section><h2>事件</h2><div id="events" class="log" role="log"></div></section>
     </aside>
   </main>
+  <dialog id="compare" aria-label="调参存档对比">
+    <header><strong>存档对比</strong><span class="sim-badge">虚拟仿真 · 非硬件实测</span><span class="grow"></span>
+      <label class="field">通道 <select id="compare-channel"></select></label><button id="compare-close">关闭</button></header>
+    <div id="compare-names"></div>
+    <div id="compare-warnings"></div>
+    <p class="muted compare-note">提醒：两条都是固定噪声种子的单次仿真，只适合比较趋势。写进报告或简历时请注明“仿真”，不能写成实测。</p>
+    <canvas id="compare-canvas" aria-label="A、B 波形叠加，数值见下方指标表"></canvas>
+    <div class="compare-tables">
+      <table><thead><tr><th>指标</th><th>A</th><th>B</th><th>变化</th></tr></thead><tbody id="compare-metrics"></tbody></table>
+      <table><thead><tr><th>不同的参数</th><th>A</th><th>B</th></tr></thead><tbody id="compare-params"></tbody></table>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </div>
 </body>

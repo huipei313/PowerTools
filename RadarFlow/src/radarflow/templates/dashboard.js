@@ -133,7 +133,7 @@
     ? { status: select("核验状态", Object.entries(labels.status)), priority: select("优先级", same(result.priorities)) }
     : { tag: select("标签", same(result.cards.flatMap((c) => c.tags))),
         source: select("关注源", same(result.cards.map((c) => c.source))) };
-  const follow = select("跟进", [["no", "未跟进"], ["yes", "已跟进"]]);
+  const follow = select("跟进状态", [["no", "未跟进"], ["yes", "已跟进"]]);
   const reset = el("button", { type: "button" }, "清除筛选");
   reset.addEventListener("click", () => {
     for (const control of [search, follow, ...Object.values(selects)]) control.value = "";
@@ -174,7 +174,8 @@
 
   const entries = isEntity
     ? result.log.map((e) => [[e.entity_name, e.field_label].filter(Boolean).join(" / "), e.message, e.agent])
-    : result.dropped.map((d) => [d.reason, d.title, d.detail]);
+    : [...result.dropped.map((d) => [d.reason, d.title, d.detail]),
+        ...result.ignored_audits.map((m) => ["审核无效", m, ""])];
   const log = byId("log");
   log.querySelector("summary").textContent = `${isEntity ? "冲突与差异日志" : "过滤日志"}（${entries.length}）`;
   log.querySelector("ul").append(...entries.map(([head, body, tail]) =>

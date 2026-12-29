@@ -77,6 +77,7 @@ def cmd_plan(args: argparse.Namespace) -> None:
     if args.output:
         _write(args.output, text)
         print(f"已写入 {args.output}")
+        print("提醒：计划文件含本机绝对路径，仅供本机的 Workflow 使用，请勿外发或提交。")
     else:
         print(text, end="")
 
@@ -118,18 +119,29 @@ def cmd_render(args: argparse.Namespace) -> None:
     for name, text in outputs.items():
         _write(out / name, text)
     if args.commit_history:
-        history.commit(result["cards"], now.date(), topic.rules.history_days)
+        history.commit(result["cards"], now.date(), topic.rules.history_days, result["data_kind"])
 
     print(f"数据性质：{DATA_LABELS[result['data_kind']]}")
     s = result["summary"]
     print(f"已核验 {s['verified']} / {s['cells']} 个字段，待核对 {s['pending']}，冲突 {s['conflicts']}" if is_entity
           else f"候选 {s['candidates']} 条，入选 {s['cards']} 条，过滤 {s['dropped']} 条")
+    if result.get("ignored_audits"):
+        print(f"注意：{len(result['ignored_audits'])} 条审核记录无效，已忽略，详见 {report_name} 或 result.json")
     for name in outputs:
         print(f"  {out / name}")
+    known = (report_name, "dashboard.html", "feishu_card.dryrun.json", "feishu_bitable.dryrun.json")
+    stale = [name for name in known if name not in outputs and (out / name).exists()]
+    if stale:
+        print(f"提醒：输出目录中的 {'、'.join(stale)} 是以前生成的，本次没有更新。")
     if any(f.startswith("feishu") for f in formats):
         print("飞书文件仅为 dry-run 预览，未发送任何内容。")
     if args.history:
         print("去重历史已更新。" if args.commit_history else "去重历史未改动（加 --commit-history 才会写入）。")
+        if args.commit_history and result["data_kind"] == "mock":
+            print("提醒：写入的是 MOCK 条目，只影响以后的 MOCK 运行，不会过滤联网数据。")
+        legacy = sum("data_kind" not in e for e in history.active(now.date(), topic.rules.history_days))
+        if legacy:
+            print(f"提醒：历史中有 {legacy} 条旧条目没有 data_kind，对 MOCK 和联网数据都会去重。")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -146,7 +158,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = add("validate", cmd_validate, "校验主题配置，可同时校验 Agent 输出的 JSON")
     sub.add_argument("--input", type=Path, nargs="+", default=[], help="JSON 文件或目录")
 
-    sub = add("plan", cmd_plan, "导出 Workflow 的 args")
+    sub = add("plan", cmd_plan, "导出 Workflow 的 args（含本机绝对路径，请勿外发）")
     sub.add_argument("--run-dir", type=Path, help="子 Agent 写入 JSON 的目录")
     sub.add_argument("--output", type=Path, help="写入文件而非标准输出")
     sub.add_argument("--now", help=argparse.SUPPRESS)

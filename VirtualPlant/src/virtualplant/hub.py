@@ -42,6 +42,7 @@ class Hub:
         self._event_subs: list[Callable[[dict], None]] = []
         self.history: deque[dict] = deque(maxlen=200)
         self._comm_rng = random.Random(0)
+        self._averages: dict[str, float] = {}
         self.epoch = 0
         self.paused = False
         self.lagging = False
@@ -69,6 +70,7 @@ class Hub:
         new = Simulator(load_preset(paths[name]))
         old, self.sim = self.sim, new
         self.time_scale = new.preset.time_scale
+        self._arm_averages()
         self.epoch += 1
         self.paused = False
         if old:
@@ -79,6 +81,8 @@ class Hub:
 
     def set_params(self, updates: dict[str, Any], source: str = "") -> dict[str, float]:
         applied = self.sim.set_params(updates)
+        if not applied:
+            return applied
         text = "、".join(f"{k}={v:g}" for k, v in applied.items())
         self.emit("param", f"调参：{text}" + (f"（{source}）" if source else ""), params=applied)
         return applied
@@ -115,6 +119,7 @@ class Hub:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
             raise ParamRangeError(f"时间倍率需在 {low:g}~{high:g} 之间")
         self.time_scale = float(value)
+        self._arm_averages()
         self.emit("run", f"时间倍率：{value:g}")
 
     def resolve_role(self, ref: str) -> str:
@@ -123,6 +128,24 @@ class Hub:
         if name is None or name not in self.sim.sig:
             raise UnknownNameError(f"当前预设没有 {ref}")
         return name
+
+    def watch_average(self, ref: str, seconds: float) -> None:
+        """登记平均测量。窗口按真实秒数给出，与台式万用表的积分时间一致；重复登记取较长者。"""
+        self._averages[ref] = max(seconds, self._averages.get(ref, 0.0))
+        self._arm_averages()
+
+    def average(self, ref: str) -> float:
+        return self.sim.average(self.resolve_role(ref))
+
+    def _arm_averages(self) -> None:
+        windows: dict[str, float] = {}
+        for ref, seconds in self._averages.items():
+            try:
+                name = self.resolve_role(ref)
+            except UnknownNameError:
+                continue
+            windows[name] = max(seconds * self.time_scale, windows.get(name, 0.0))
+        self.sim.watch_averages(windows)
 
     def link_ok(self, link: str) -> bool:
         """通信丢包故障：返回 False 时适配器应丢弃这一帧 / 这条命令。"""
@@ -165,8 +188,16 @@ class Hub:
     def emit(self, kind: str, message: str, t: float | None = None, **data: Any) -> None:
         event = {"t": self.sim.t if t is None else t, "wall": time.time(), "kind": kind, "message": message, **data}
         self.history.append(event)
-        for fn in list(self._event_subs):
-            fn(event)
+        self._notify(self._event_subs, event)
+
+    @staticmethod
+    def _notify(subscribers: list[Callable], payload: Any) -> None:
+        for fn in list(subscribers):
+            try:
+                fn(payload)
+            except Exception:
+                # 单个协议或插件出错不能终止仿真循环，否则 SCPI 心跳关断等安全逻辑也会失去意义。
+                log.exception("订阅回调异常：%s", getattr(fn, "__qualname__", fn))
 
     def _drain_events(self) -> None:
         events, self.sim.events = self.sim.events, []
@@ -193,8 +224,7 @@ class Hub:
             sim.force_trip("plugin", "插件异常", f"{type(exc).__name__}: {exc}")
         if rows:
             block = SampleBlock(self.epoch, first * sim.dt, every * sim.dt, rows)
-            for fn in list(self._block_subs):
-                fn(block)
+            self._notify(self._block_subs, block)
         self._drain_events()
         return done
 

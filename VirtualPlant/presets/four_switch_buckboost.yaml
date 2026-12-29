@@ -34,9 +34,9 @@ sensors:
 
 controllers:
   - {id: v_loop, setpoint: vref, feedback: vout_meas, output: i_ref, kp: kp_v, ki: ki_v,
-     min: 0, max: i_max, slew: slew, period: 1.0e-5}
+     min: 0, max: i_max, slew: slew, sync: fsw}
   - {id: i_loop, setpoint: i_ref, feedback: il_meas, output: mod_cmd, kp: kp_i, ki: ki_i,
-     min: 0, max: 1.8, period: 1.0e-5}
+     min: 0, max: 1.8, sync: fsw}
 
 inputs: {mod: mod_cmd}
 
@@ -57,8 +57,9 @@ faults:
   - {id: oc_latch, label: 过流锁存, type: trip, target: ocp}
   - {id: scpi_loss, label: SCPI 通信中断, type: comm_loss, target: scpi}
 
-roles: {voltage_set: vref, voltage_limit: ovp, current_limit: ocp, input_voltage: vin, load: i_load,
-        voltage: vout_meas, current: il_meas}
+# 不提供 current_set：i_max 限制的是电感电流，升压时不等于输出电流。
+roles: {voltage_set: vref, voltage_limit: ovp, current_limit: ocp, input_voltage: vin,
+        load_current: i_load, load_resistance: r_load, voltage: vout_meas, current: iout}
 
 channels:
   - {signal: vout, label: 输出电压, unit: V, per_div: 5, position: -3}

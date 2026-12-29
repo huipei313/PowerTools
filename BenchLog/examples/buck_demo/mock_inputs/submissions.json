@@ -12,7 +12,9 @@
         "Vpp": 16.3,
         "dT": 4.5,
         "t_dead": 40,
-        "probe": "接地弹簧"
+        "probe": "接地弹簧",
+        "dut": "DEMO-01",
+        "instruments": "虚构示波器、虚构电子负载"
       },
       "tags": [
         "常温"
@@ -37,7 +39,9 @@
         "Vpp": 16.9,
         "dT": 9.7,
         "t_dead": 40,
-        "probe": "接地弹簧"
+        "probe": "接地弹簧",
+        "dut": "DEMO-01",
+        "instruments": "虚构示波器、虚构电子负载"
       },
       "tags": [
         "常温"
@@ -62,7 +66,9 @@
         "Vpp": 16.4,
         "dT": 21.6,
         "t_dead": 40,
-        "probe": "接地弹簧"
+        "probe": "接地弹簧",
+        "dut": "DEMO-01",
+        "instruments": "虚构示波器、虚构电子负载"
       },
       "tags": [
         "常温"
@@ -87,7 +93,9 @@
         "Vpp": 23.4,
         "dT": 5.0,
         "t_dead": 40,
-        "probe": "接地弹簧"
+        "probe": "接地弹簧",
+        "dut": "DEMO-01",
+        "instruments": "虚构示波器、虚构电子负载"
       },
       "tags": [
         "常温"
@@ -112,7 +120,9 @@
         "Vpp": 23.4,
         "dT": 10.7,
         "t_dead": 40,
-        "probe": "接地弹簧"
+        "probe": "接地弹簧",
+        "dut": "DEMO-01",
+        "instruments": "虚构示波器、虚构电子负载"
       },
       "tags": [
         "常温"
@@ -137,7 +147,9 @@
         "Vpp": 81.8,
         "dT": 37.7,
         "t_dead": 40,
-        "probe": "长地线"
+        "probe": "长地线",
+        "dut": "DEMO-01",
+        "instruments": "虚构示波器、虚构电子负载"
       },
       "tags": [
         "常温",
@@ -167,7 +179,9 @@
         "Vpp": 32.8,
         "dT": 37.7,
         "t_dead": 40,
-        "probe": "接地弹簧"
+        "probe": "接地弹簧",
+        "dut": "DEMO-01",
+        "instruments": "虚构示波器、虚构电子负载"
       },
       "tags": [
         "常温",

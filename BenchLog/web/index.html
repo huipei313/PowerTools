@@ -11,7 +11,10 @@
 <div id="mock" class="mock" role="note" hidden>MOCK DEMO：虚构演示项目，不是硬件实测</div>
 <main>
   <header>
-    <h1 id="project">BenchLog 测试录入</h1>
+    <div class="header-row">
+      <h1 id="project">BenchLog 测试录入</h1>
+      <a id="portal-link" class="portal-link" href="#" hidden>← 返回门户</a>
+    </div>
     <p id="description" class="muted"></p>
   </header>
   <p id="offline" class="message error">页面尚未连接到 BenchLog 服务。请运行 benchlog serve，并通过它给出的地址打开本页。</p>
@@ -62,6 +65,7 @@
 
   <section id="history" hidden>
     <h2>最近归档</h2>
+    <div id="problems"></div>
     <ul id="records"></ul>
     <button id="report" type="button" class="button">生成报告</button>
     <div id="report-result" class="message" role="status" hidden></div>

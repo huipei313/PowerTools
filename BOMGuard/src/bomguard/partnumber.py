@@ -7,6 +7,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
+from .packages import size_in_text
 from .values import decode_digits, decode_marked
 
 
@@ -18,6 +19,7 @@ class DecodedPart:
     pattern: str
     code: str
     confident: bool
+    size: str = ""  # 英制贴片尺寸，未知为空
 
 
 def _decode_code(code: str, pattern: dict[str, Any]) -> float | None:
@@ -45,12 +47,16 @@ def decode_part(
         if not match:
             continue
         code = match.group("code")
+        if not code:
+            continue
         value = _decode_code(code, pattern)
         if value is None:
             continue
         volt_code = match.groupdict().get("volt")
         voltage = pattern.get("voltages", {}).get(volt_code) if volt_code else None
-        return DecodedPart(pattern["kind"], value, voltage, pattern["id"], code, confident)
+        size = match.groupdict().get("size") or ""
+        size = pattern["sizes"].get(size, "") if "sizes" in pattern else size_in_text(size)
+        return DecodedPart(pattern["kind"], value, voltage, pattern["id"], code, confident, size)
     return None
 
 

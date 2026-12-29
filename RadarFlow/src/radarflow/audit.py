@@ -7,11 +7,13 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from itertools import combinations
 from typing import Any
 
 from radarflow import PENDING
 from radarflow.config import Field, Topic
 from radarflow.inputs import Document, data_kind
+from radarflow.secrets import REDACTED
 from radarflow.urls import UrlError, canonical_key, host_matches, host_of, safe_url
 
 VERDICTS = ("confirmed", "rejected", "uncertain")
@@ -37,6 +39,8 @@ class Candidate:
     sources: dict[str, dict] = field(default_factory=dict)
     verdicts: dict[str, set[str]] = field(default_factory=lambda: {v: set() for v in VERDICTS})
     notes: list[str] = field(default_factory=list)
+    # Distinct collected values merged by tolerance: comparison key -> (display value, agents).
+    variants: dict[Any, tuple[str, set[str]]] = field(default_factory=dict)
 
     @property
     def state(self) -> str:
@@ -64,16 +68,35 @@ def _display(value: Any) -> str:
     raise ValueError("取值类型不受支持")
 
 
+_MAGNITUDES = {"万亿": 12, "亿": 8, "千万": 7, "百万": 6, "万": 4}
+_SI_PREFIXES = {"p": -12, "n": -9, "u": -6, "μ": -6, "m": -3, "": 0, "k": 3, "K": 3, "M": 6, "G": 9, "T": 12}
+
+
+def _parse_unit(unit: str) -> tuple[str, int]:
+    """Return (comparable unit, power of ten that converts a value to it)."""
+    magnitude = re.match("|".join(_MAGNITUDES), unit)
+    if magnitude:
+        return unit[magnitude.end():].strip().casefold(), _MAGNITUDES[magnitude[0]]
+    si = re.fullmatch(r"([pnuμmkKMGT]?)(VA|Wh|Ah|Hz|[VAWFHΩ])|([pnuμm]?)(s)", unit)
+    if si:
+        return si[2] or si[4], _SI_PREFIXES[si[1] or si[3] or ""]
+    # Case carries meaning in short symbols: Mb is not MB.
+    if re.fullmatch(r"[A-Za-z]{1,3}(?:/\w+)?|[A-Za-z]i?[Bb]ps", unit):
+        return unit, 0
+    return unit.casefold(), 0
+
+
 def _parse_number(text: str) -> tuple[str, Decimal]:
     match = re.fullmatch(
-        r"([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+-]?\d{1,3})?)\s*(\D.*)?",
+        r"([+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d{1,3})?)\s*(\D.*)?",
         unicodedata.normalize("NFKC", text))
     if not match:
         raise ValueError("不是有效数值")
-    return (match[2] or "").strip().casefold(), Decimal(match[1].replace(",", ""))
+    unit, power = _parse_unit((match[2] or "").strip())
+    return unit, Decimal(match[1].replace(",", "")).scaleb(power)
 
 
-def _parse_date(text: str) -> str:
+def parse_date(text: str) -> str:
     match = re.fullmatch(r"(\d{4})[-/.年](\d{1,2})(?:[-/.月](\d{1,2})日?|月)?", text)
     if not match:
         raise ValueError("不是有效日期（YYYY-MM-DD 或 YYYY-MM）")
@@ -87,13 +110,15 @@ def parse_value(raw: Any, kind: str, *, mock: bool) -> tuple[str, Any] | None:
     text = _display(raw)
     if text.casefold() in _EMPTY:
         return None
+    if REDACTED in text:
+        raise ValueError("取值含疑似凭据")
     if kind == "url":
         url = safe_url(text, allow_reserved=mock)
         return url, canonical_key(url)
     if kind == "number":
         return text, _parse_number(text)
     if kind == "date":
-        iso = _parse_date(text)
+        iso = parse_date(text)
         return iso, iso
     return text, unicodedata.normalize("NFKC", text).casefold().rstrip("。.;；")
 
@@ -195,18 +220,28 @@ class _Merger:
                     group = Candidate(value, ident)
                     groups.append(group)
                 group.agents.add(agent)
+                group.variants.setdefault(ident, (value, set()))[1].add(agent)
                 for source_key, source in sources.items():
                     group.sources.setdefault(source_key, source)
                 if note:
                     group.notes.append(f"{agent}：{note}")
+            for group in groups:
+                if len(group.variants) > 1:
+                    values = " / ".join(f"「{v}」（{'、'.join(sorted(a))}）" for v, a in group.variants.values())
+                    self.note("variation", f"容差内差异：{values}；按一致处理", entity, spec)
             cells[entity, key] = groups
         return cells
 
     def apply_audits(self, cells: dict[tuple[str, str], list[Candidate]]) -> None:
+        collectors = {cell: set().union(*(g.agents for g in groups)) for cell, groups in cells.items()}
         for agent, entity, spec, record in self.records("audit"):
             verdict, reason = record.get("verdict"), _text(record.get("reason"))
             if verdict not in VERDICTS:
                 self.note("bad_record", "verdict 无效，已忽略该审核", entity, spec, agent)
+                continue
+            if agent in collectors.get((entity, spec.key), ()):
+                # Covers rival values too: vetoing them would let a collector promote its own.
+                self.note("self_audit", "提交过该字段取值的采集者不能再审核该字段，已忽略", entity, spec, agent)
                 continue
             groups = cells.setdefault((entity, spec.key), [])
             sources = self.sources(record, entity, spec, agent)
@@ -221,12 +256,13 @@ class _Merger:
                 continue
             matches = [g for g in groups if _same(g.key, parsed[1], spec)]
             if spec.type == "number":
-                matches.sort(key=lambda g: abs(g.key[1] - parsed[1][1]))
+                matches.sort(key=lambda g: (parsed[1] not in g.variants, abs(g.key[1] - parsed[1][1])))
             if not matches:
                 if verdict == "confirmed":
                     # An auditor's own new value has not been cross-checked by anyone else.
                     groups.append(Candidate(parsed[0], parsed[1], {agent}, sources,
-                                            notes=[f"{agent}：{reason}"] if reason else []))
+                                            notes=[f"{agent}：{reason}"] if reason else [],
+                                            variants={parsed[1]: (parsed[0], {agent})}))
                     self.note("audit_new_value", f"审核者提出采集结果之外的取值「{parsed[0]}」，需再次交叉审核",
                               entity, spec, agent)
                 else:
@@ -234,12 +270,14 @@ class _Merger:
                 continue
             group = matches[0]
             if agent in group.agents:
-                self.note("self_audit", "采集者不能审核自己提交的取值，已忽略", entity, spec, agent)
+                self.note("self_audit", "审核者不能确认自己提出的取值，已忽略", entity, spec, agent)
                 continue
-            group.verdicts[verdict].add(agent)
             if verdict == "confirmed":
+                if not group.verdicts["confirmed"] and parsed[1] in group.variants:
+                    group.value = group.variants[parsed[1]][0]
                 for source_key, source in sources.items():
                     group.sources.setdefault(source_key, source)
+            group.verdicts[verdict].add(agent)
             if reason:
                 group.notes.append(f"{agent}：{reason}")
             if verdict != "confirmed":
@@ -282,6 +320,10 @@ class _Merger:
                 if len(groups) > 1:
                     values = " / ".join(f"「{g.value}」（{'、'.join(sorted(g.agents))}）" for g in groups)
                     outcome = f"采用「{chosen.value}」" if chosen else f"未解决，标为{PENDING}"
+                    if spec.type == "number" and any(
+                            _same(a, b, spec) for g, h in combinations(groups, 2)
+                            for a in g.variants for b in h.variants):
+                        outcome += "（部分取值两两在容差内，但与组内最小值相差超出容差，因此未合并）"
                     self.note("conflict", f"取值不一致：{values}；{outcome}", entity.id, spec)
                 out_fields[spec.key] = {
                     "status": "verified" if chosen else "pending",

@@ -23,6 +23,28 @@ def sort_findings(findings: list[Finding]) -> list[Finding]:
     return sorted(findings, key=lambda f: (f.severity.rank, f.rule, natural_key(f.refdes), f.check))
 
 
+def verdict(findings: list[Finding], is_diff: bool = False) -> tuple[Severity, str]:
+    """一句话结论。没有红色不等于可以下单，未核查和黄色必须同时说出来。"""
+    counts = Counter(f.severity for f in findings)
+    red, yellow, info = (counts[s] for s in (Severity.RED, Severity.YELLOW, Severity.INFO))
+    if not findings:
+        return Severity.INFO, "没有产生任何检查结果，不能作为下单依据"
+    if is_diff:
+        if red:
+            return Severity.RED, f"有 {red} 项高危改动，确认前不要投板；另有 {yellow} 项其他改动待确认"
+        if yellow:
+            return Severity.YELLOW, f"有 {yellow} 项改动待逐项确认"
+        return Severity.GREEN, "已比较的字段没有发现改动"
+    rest = f"另有 {yellow} 项黄色待确认、{info} 项未核查"
+    if red:
+        return Severity.RED, f"有 {red} 项红色问题，处理前不要下单；{rest}"
+    if info:
+        return Severity.INFO, f"没有红色问题，但有 {info} 项未核查，不等于通过；{yellow} 项黄色待确认"
+    if yellow:
+        return Severity.YELLOW, f"没有红色问题，{yellow} 项黄色待确认"
+    return Severity.GREEN, "已执行的检查没有发现问题；未覆盖的内容仍需人工确认"
+
+
 def _rule_name(rule: str) -> str:
     return RULE_NAMES.get(rule, f"{rule}（自定义）")
 
@@ -65,12 +87,18 @@ def _rule_bars(findings: list[Finding]) -> str:
     return "".join(lines)
 
 
-def render_html(title: str, meta: list[str], notice: str, warnings: list[str], findings: list[Finding]) -> str:
+def render_html(
+    title: str, meta: list[str], notice: str, warnings: list[str], findings: list[Finding],
+    conclusion: tuple[Severity, str], reminders: list[str], note: str = "",
+) -> str:
     counts = Counter(f.severity for f in findings)
     parts = {
         "TITLE": escape(title),
         "META": "".join(f'<p class="meta">{escape(line)}</p>' for line in meta),
         "NOTICE": escape(notice),
+        "NOTE": f'<p class="note">{escape(note)}</p>' if note else "",
+        "VERDICT": f'<p class="panel verdict">{_badge(conclusion[0])}<strong>{escape(conclusion[1])}</strong></p>',
+        "REMINDERS": "".join(f"<li>{escape(line)}</li>" for line in reminders),
         "TILES": "".join(
             f'<button type="button" class="tile" data-level="{s}" aria-pressed="true"><b>{counts[s]}</b>{_badge(s)}</button>'
             for s in _ORDER
@@ -89,11 +117,14 @@ def render_html(title: str, meta: list[str], notice: str, warnings: list[str], f
     return re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: parts[match.group(1)], template)
 
 
-def render_text(findings: list[Finding], warnings: list[str], show_all: bool = False) -> str:
+def render_text(
+    findings: list[Finding], warnings: list[str], conclusion: tuple[Severity, str], show_all: bool = False
+) -> str:
     counts = Counter(f.severity for f in findings)
     lines = [f"提示：{warning}" for warning in warnings]
     for finding in sort_findings(findings):
         if show_all or finding.severity in (Severity.RED, Severity.YELLOW):
             lines.append(f"[{finding.severity.label}] {finding.rule} {finding.refdes or '—'}：{finding.message}")
     lines.append("汇总：" + "，".join(f"{s.label} {counts[s]}" for s in _ORDER))
+    lines.append(f"结论：{conclusion[1]}")
     return "\n".join(lines)

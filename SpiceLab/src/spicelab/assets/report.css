@@ -57,6 +57,7 @@ th, td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--gr
 th.text, td.text { text-align: left; }
 td.long { white-space: normal; min-width: 180px; }
 th { position: sticky; top: 0; background: var(--surface); padding: 2px 4px; }
+.index th { padding: 6px 10px; }
 th button { border: 0; padding: 4px 6px; font-weight: 600; color: var(--ink-2); }
 tbody tr:hover { background: var(--page); }
 .status { display: inline-flex; gap: 5px; align-items: center; }

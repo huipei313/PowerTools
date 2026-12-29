@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOMGuard · 在线 BOM 与原理图体检</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/shared.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>BOMGuard</h1>
+      <span>在线防呆体检与改版 Diff 工作台</span>
+    </div>
+    <div class="row">
+      <div class="badges">
+        <span class="badge accent">静态解析 / 理论降额</span>
+        <span class="badge">非仿真 / 非硬件实测</span>
+      </div>
+      <a id="portal-link" class="btn" href="#">← 门户</a>
+      <button id="theme-toggle" class="btn" type="button" aria-pressed="false">暗色模式</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <section class="panel">
+    <div class="tabs" role="tablist">
+      <button class="tab" type="button" role="tab" data-tab="check" aria-selected="true">单版体检（Check）</button>
+      <button class="tab" type="button" role="tab" data-tab="diff" aria-selected="false">改版对比（Diff）</button>
+      <button id="demo-btn" class="btn" type="button" style="margin-left:auto;">一键运行 MOCK 演示</button>
+    </div>
+
+    <form id="check-form" novalidate>
+      <div class="form-grid">
+        <div class="field">
+          <label for="check-file">BOM / 工程文件（必填）</label>
+          <input id="check-file" name="file" type="file" accept=".epro2,.csv,.tsv,.xlsx" required>
+          <small>支持 <code>.epro2</code> / <code>.csv</code> / <code>.tsv</code> / <code>.xlsx</code></small>
+        </div>
+        <div class="field">
+          <label for="check-rails">电源轨配置（可选，启用 R3 降额）</label>
+          <input id="check-rails" name="rails" type="file" accept=".yaml,.yml">
+          <small>YAML 格式</small>
+        </div>
+        <div class="field">
+          <label for="check-rules">自定义规则（可选）</label>
+          <input id="check-rules" name="rules" type="file" accept=".yaml,.yml">
+          <small>留空使用 PowerHub 配置的默认规则</small>
+        </div>
+        <div class="field">
+          <label for="check-board">板卡名 / 编号（可选）</label>
+          <input id="check-board" name="board" type="text" placeholder="多板 .epro2 可指定板名">
+        </div>
+        <div class="field">
+          <label for="check-note">报告备注（可选）</label>
+          <input id="check-note" name="note" type="text" placeholder="如：V1.2 打样前自查">
+        </div>
+      </div>
+      <button class="btn primary" type="submit">上传并开始体检</button>
+      <details class="schema-guide">
+        <summary>查看可选 YAML 配置示例（rails.yaml / rules.yaml）</summary>
+        <p class="muted">电源轨 <code>rails.yaml</code> 示例（启用 R3 降额）：</p>
+        <pre>rails:
+  VCC_5V: { voltage_max: 5.5 }
+components:
+  R1: { voltage_max: 5.0, rated_power: 0.1 }</pre>
+        <p class="muted">自定义规则 <code>rules.yaml</code> 示例（仅写需要覆盖的键）：</p>
+        <pre>custom_rules:
+  - id: NO-0402-CAP
+    message: 手工焊接项目不使用 0402 电容
+    when: { refdes: '^C\d' }
+    forbid: { package: '0402' }</pre>
+      </details>
+    </form>
+
+    <form id="diff-form" hidden novalidate>
+      <div class="form-grid">
+        <div class="field">
+          <label for="diff-v1">V1 基准文件（必填）</label>
+          <input id="diff-v1" name="v1" type="file" accept=".epro2,.csv,.tsv,.xlsx" required>
+          <small>支持 <code>.epro2</code> / <code>.csv</code> / <code>.tsv</code> / <code>.xlsx</code></small>
+        </div>
+        <div class="field">
+          <label for="diff-v2">V2 新版文件（必填）</label>
+          <input id="diff-v2" name="v2" type="file" accept=".epro2,.csv,.tsv,.xlsx" required>
+          <small>支持 <code>.epro2</code> / <code>.csv</code> / <code>.tsv</code> / <code>.xlsx</code></small>
+        </div>
+        <div class="field">
+          <label for="diff-rules">自定义规则（可选）</label>
+          <input id="diff-rules" name="rules" type="file" accept=".yaml,.yml">
+          <small>留空使用 PowerHub 配置的默认规则</small>
+        </div>
+        <div class="field">
+          <label for="diff-board">板卡名 / 编号（可选）</label>
+          <input id="diff-board" name="board" type="text" placeholder="多板 .epro2 可指定板名">
+        </div>
+        <div class="field">
+          <label for="diff-note">报告备注（可选）</label>
+          <input id="diff-note" name="note" type="text" placeholder="如：替换 DCDC 芯片对比">
+        </div>
+      </div>
+      <button class="btn primary" type="submit">上传并对比两版</button>
+    </form>
+
+    <div id="result" role="status" hidden></div>
+  </section>
+
+  <section class="panel">
+    <div class="row" style="justify-content:space-between; margin-bottom:0.65rem;">
+      <h2 style="margin:0;">历史体检报告</h2>
+      <button id="refresh" class="btn" type="button">刷新列表</button>
+    </div>
+    <div id="history" class="table-wrap"><p class="muted">加载中…</p></div>
+  </section>
+</main>
+
+<script src="/assets/shared.js" defer></script>
+<script src="/assets/bomguard.js" defer></script>
+</body>
+</html>

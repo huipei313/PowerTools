@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from conftest import SENSOR_PLAN
 
@@ -34,6 +36,9 @@ def test_derived_values_follow_dependencies(plan):
     ("required: true", "requird: true", "未知配置项"),
     ("range: [-40, 125]", "range: [125, -40]", "最小值大于"),
     ("range: [-40, 125]", "range: [a, 1]", "有限数值"),
+    ("params: {T: 85}", "params: {T: 1" + "0" * 400 + "}", "有限数值"),
+    ("key: raw,", "key: \u00b5T,", "兼容字符"),
+    ("key: raw,", "key: raw, keep: true,", "混入下一条"),
     ("source_type: calculation", "source_type: measured", "实测数据不能充当"),
     ("key: [T]", "key: [Q]", "params 中不存在"),
 ])
@@ -105,3 +110,20 @@ def test_unknown_condition_and_column_warn(plan, plan_dir):
     (plan_dir / "calc.csv").write_text("T,raw,extra\n85,1,9\n999,1,9\n", encoding="utf-8")
     warnings = " ".join(load_baselines(plan)[0].warnings)
     assert "extra" in warnings and "第 3 行" in warnings
+
+
+def test_scientific_notation_without_decimal_point(plan_dir):
+    plan = load_plan(edit_plan(plan_dir, "range: [-40, 125]", "range: [-4e1, 10e-6]"))
+    assert (plan.fields[0].low, plan.fields[0].high) == (-40.0, 1e-5)
+
+
+@pytest.mark.parametrize("reference, actual, has_diff, note", [
+    ("5e-324", 85.0, True, "百分比超出"),
+    ("1e-300", 1e10, True, "百分比超出"),
+    ("-1.7e308", 1.7e308, False, "偏差超出"),
+])
+def test_overflowing_deviation_is_a_note_not_infinity(plan, plan_dir, reference, actual, has_diff, note):
+    (plan_dir / "calc.csv").write_text(f"T,raw\n85,{reference}\n", encoding="utf-8")
+    row = compare(plan, load_baselines(plan), "hot", {"raw": actual})[0]
+    assert (row["diff"] is not None) == has_diff and row["pct"] is None and note in row["note"]
+    json.dumps(row, allow_nan=False)

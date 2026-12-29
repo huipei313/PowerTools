@@ -48,7 +48,7 @@ faults:
   - {id: vofa_loss, label: VOFA+ 推流丢包 30%, type: comm_loss, target: "vofa_*", probability: 0.3}
 
 roles: {speed_set: speed_ref, speed: speed_meas, current: ia_meas, voltage: va, current_limit: ocp,
-        input_voltage: vbus, load: t_load}
+        input_voltage: vbus, load_torque: t_load}
 
 channels:
   - {signal: speed_rpm, label: 转速, unit: rpm, per_div: 500, position: -3}

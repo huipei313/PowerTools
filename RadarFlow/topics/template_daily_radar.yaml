@@ -17,6 +17,7 @@ sources:
     url: https://source-b.example/blog
 
 keywords:                        # 至少命中一组才入选；标签取命中组中权重最高者
+                                 # 英文按整词匹配：release 不会命中 released，需要时都写上
   - tag: 发布
     any: ["发布", "上线", "release"]
     weight: 3

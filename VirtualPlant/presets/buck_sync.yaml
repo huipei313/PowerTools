@@ -1,6 +1,8 @@
 # 通用同步 Buck 示例。数值为通用教学取值，不对应任何具体板卡。
 title: 通用同步 Buck 变换器
-description: 电压外环 + 电流内环，含负载阶跃、过流 / 过压 / 欠压保护。时间按 1/50 慢放以显示开关纹波。
+description: >-
+  电压外环 + 电流内环，含负载阶跃、过流 / 过压 / 欠压保护。时间按 1/50 慢放以显示开关纹波。
+  控制环每个开关周期执行一次；开关频率降到约 50 kHz 时默认增益裕度不足会振荡，需要减小电流环 Kp。
 
 plant: {type: buck_sync}
 sim: {dt: 1.0e-6, time_scale: 0.02, sample_every: 1, seed: 1}
@@ -33,9 +35,9 @@ sensors:
 
 controllers:
   - {id: v_loop, setpoint: vref, feedback: vout_meas, output: i_ref, kp: kp_v, ki: ki_v,
-     min: 0, max: i_max, slew: slew, period: 1.0e-5}
+     min: 0, max: i_max, slew: slew, sync: fsw}
   - {id: i_loop, setpoint: i_ref, feedback: il_meas, output: duty_cmd, kp: kp_i, ki: ki_i,
-     min: 0, max: 0.95, period: 1.0e-5}
+     min: 0, max: 0.95, sync: fsw}
 
 inputs: {duty: duty_cmd}
 
@@ -59,8 +61,8 @@ faults:
   - {id: oc_latch, label: 过流锁存, type: trip, target: ocp}
   - {id: link_loss, label: 所有协议丢包 50%, type: comm_loss, target: "*", probability: 0.5}
 
-roles: {voltage_set: vref, voltage_limit: ovp, current_limit: ocp, input_voltage: vin, load: i_load,
-        voltage: vout_meas, current: il_meas}
+roles: {voltage_set: vref, current_set: i_max, voltage_limit: ovp, current_limit: ocp, input_voltage: vin,
+        load_current: i_load, load_resistance: r_load, voltage: vout_meas, current: iout}
 
 channels:
   - {signal: vout, label: 输出电压, unit: V, per_div: 2, position: -3}

@@ -33,12 +33,15 @@ DebugER.Scope = (function () {
     const span = view.window / control.zoom;
     const t0 = Math.min(view.window - span, Math.max(0, control.center * view.window - span / 2));
     const trace = DebugER.Waves.capture(view.wave, view.probe, t0, span, width);
-    const { stats } = trace;
     const ac = control.coupling === "AC";
-    const lo = ac ? stats.min : Math.min(0, stats.min);
-    const hi = ac ? stats.max : Math.max(0, stats.max);
+    // 隔直电容去掉的是整段信号的平均值，不随时基放大而变
+    const offset = ac ? DebugER.Waves.capture(view.wave, view.probe, 0, view.window, width).stats.avg : 0;
+    const { min, max, avg, pp } = trace.stats;
+    const stats = { min: min - offset, max: max - offset, avg: avg - offset, pp };
+    const lo = Math.min(0, stats.min);
+    const hi = Math.max(0, stats.max);
     const perDiv = niceStep(Math.max((hi - lo) / 6, 0.005));
-    const middle = ac ? (hi + lo) / 2 : Math.round((hi + lo) / 2 / perDiv) * perDiv;
+    const middle = Math.round((hi + lo) / 2 / perDiv) * perDiv;
     const y = (v) => height / 2 - ((v - middle) / perDiv) * (height / DIV_Y);
 
     ctx.fillStyle = "#0b1613";
@@ -58,18 +61,16 @@ DebugER.Scope = (function () {
     }
     ctx.stroke();
 
-    if (!ac) {
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = "rgba(255, 216, 74, .45)";
-      ctx.beginPath();
-      ctx.moveTo(0, y(0));
-      ctx.lineTo(width, y(0));
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#ffd84a";
-      ctx.font = "11px Consolas, monospace";
-      ctx.fillText("0", 4, y(0) - 4);
-    }
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "rgba(255, 216, 74, .45)";
+    ctx.beginPath();
+    ctx.moveTo(0, y(0));
+    ctx.lineTo(width, y(0));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ffd84a";
+    ctx.font = "11px Consolas, monospace";
+    ctx.fillText("0", 4, y(0) - 4);
 
     ctx.strokeStyle = "#ffd84a";
     ctx.lineWidth = 1.4;
@@ -77,9 +78,9 @@ DebugER.Scope = (function () {
     ctx.beginPath();
     for (let x = 0; x < width; x++) {
       const [first, second] = x % 2 ? [trace.min[x], trace.max[x]] : [trace.max[x], trace.min[x]];
-      if (x === 0) ctx.moveTo(x, y(first));
-      else ctx.lineTo(x, y(first));
-      ctx.lineTo(x, y(second));
+      if (x === 0) ctx.moveTo(x, y(first - offset));
+      else ctx.lineTo(x, y(first - offset));
+      ctx.lineTo(x, y(second - offset));
     }
     ctx.stroke();
     return { stats, perDiv, timeDiv: span / DIV_X };

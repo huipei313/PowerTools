@@ -211,3 +211,30 @@ def test_cache_and_failed_log(mock_project, tmp_path):
 def test_config_errors(mock_project, body, message):
     with pytest.raises(ConfigError, match=message):
         mock_project(body)
+
+
+@pytest.mark.parametrize("low", ["0", "-1"])
+@pytest.mark.parametrize("scale", ["", ", scale: linear"])
+def test_snap_requires_positive_range(mock_project, low, scale):
+    """AUDIT SL-P1-03：非正范围在读取配置时即被拒绝，寻优中不会出现 log(0)。"""
+    body = (
+        f"optimize: {{variables: [{{param: R, min: {low}, max: 10, snap: E24{scale}}}],"
+        " objectives: [{metric: fc, goal: minimize}]}\n"
+    )
+    with pytest.raises(ConfigError, match="min > 0"):
+        mock_project(METRICS + body)
+
+
+def test_optimize_use_margin_avoids_marginal_solution(mock_project):
+    body = (
+        "metrics: [{name: fc, min: 1000, max: 2000, margin: 10%}, {name: loss, component: db}]\n"
+        "optimize:\n  variables: [{param: R, min: 100, max: 100k, snap: E96}]\n"
+        "  objectives: [{metric: fc, goal: maximize}]\n  init_samples: 10\n  max_evals: 60\n  use_margin: %s\n"
+    )
+    found = {}
+    for flag in ("false", "true"):
+        exp, _ = mock_project(body.replace("%s", flag))
+        run = optimize.run(exp)["solutions"][-1]["run"]
+        found[flag] = next(r for r in exp.records if r.index == run)
+    assert found["false"].overall == "marginal" and found["true"].overall == "safe"
+    assert 1850 < found["true"].metrics["fc"] <= 1900

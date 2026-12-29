@@ -6,11 +6,13 @@ import csv
 import html
 import json
 import re
+import sys
 from dataclasses import asdict
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from .experiment import Experiment
 
@@ -64,6 +66,11 @@ def render_html(payload: dict[str, Any]) -> str:
     return re.sub(r"\{\{(?:TITLE|CSS|DATA|JS)\}\}", lambda m: parts[m.group(0)], asset("report.html"))
 
 
+def _csv_text(value: Any) -> Any:
+    """文本以公式起始符开头时加单引号，避免 Excel 当公式执行；数值（含负数）原样输出。"""
+    return f"'{value}" if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
+
+
 def _write_csv(path: Path, payload: dict[str, Any]) -> None:
     records, metrics = payload["records"], payload["metrics"]
     params = list(dict.fromkeys(p for r in records for p in r["params"]))
@@ -74,12 +81,13 @@ def _write_csv(path: Path, payload: dict[str, Any]) -> None:
             + ["overall", "run_status", "message", "data_source"]
         )
         for r in records:
-            writer.writerow(
+            row = (
                 [r["index"], r["tag"], *(r["params"].get(p, "") for p in params)]
                 + ["" if r["temperature"] is None else r["temperature"], " ".join(r["removed"])]
                 + ["" if r["metrics"][m["name"]] is None else r["metrics"][m["name"]] for m in metrics]
                 + [r["overall"], r["run_status"], r["message"], payload["meta"]["source"]]
             )
+            writer.writerow(map(_csv_text, row))
 
 
 def write_report(out_dir: Path, payload: dict[str, Any]) -> Path:
@@ -87,7 +95,45 @@ def write_report(out_dir: Path, payload: dict[str, Any]) -> Path:
     (out_dir / "results.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8"
     )
-    _write_csv(out_dir / "results.csv", payload)
     report = out_dir / "report.html"
     report.write_text(render_html(payload), encoding="utf-8")
+    try:
+        _write_csv(out_dir / "results.csv", payload)
+    except PermissionError:
+        # Excel 打开 CSV 时会独占文件；换名保存，避免长时间仿真的结果丢失。
+        fallback = out_dir / f"results_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        _write_csv(fallback, payload)
+        print(f"[警告] results.csv 被占用，已另存为 {fallback.name}", file=sys.stderr)
     return report
+
+
+def write_index(out_root: Path) -> Path:
+    """汇总输出目录下的全部报告，便于从一个页面进入。"""
+    rows = []
+    for path in sorted(out_root.glob("*/*/results.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            meta, records = payload["meta"], payload["records"]
+            failed = sum(r["overall"] == "error" for r in records)
+            cells = [meta["mode_title"], meta["source"], str(len(records)), str(failed), meta["generated"]]
+            link = f"{path.parent.parent.name}/{path.parent.name}/report.html"
+        except (ValueError, KeyError, TypeError):
+            continue  # 不是本工具生成的结果文件
+        rows.append(
+            f'<tr><td class="text"><a href="{html.escape(quote(link))}">{html.escape(meta["name"])}</a></td>'
+            + "".join(f'<td class="text">{html.escape(str(c))}</td>' for c in cells)
+            + "</tr>"
+        )
+    heads = ("实验", "模式", "数据来源", "仿真次数", "无有效结果", "生成时间")
+    css = (files("spicelab") / "assets" / "report.css").read_text(encoding="utf-8")
+    index = out_root / "index.html"
+    index.write_text(
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>SpiceLab 报告索引</title><style>{css}</style></head><body><main><h1>SpiceLab 报告索引</h1>"
+        '<section class="card"><div class="scroll"><table class="index"><thead><tr>'
+        + "".join(f'<th class="text">{h}</th>' for h in heads)
+        + f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div></section></main></body></html>\n",
+        encoding="utf-8",
+    )
+    return index

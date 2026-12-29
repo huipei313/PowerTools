@@ -59,7 +59,8 @@ def run(workspace: Path) -> dict:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(errors="replace")
-    target = HERE / "output" / datetime.now().strftime("demo_%Y%m%d_%H%M%S")
+    default = HERE / "output" / datetime.now().strftime("demo_%Y%m%d_%H%M%S")
+    target = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else default
     result = run(target)
     for record in result["records"]:
         print(f"已归档 [MOCK DEMO] {record['record_id']}  效率 {record['derived']['efficiency']['value']:.2f} %")
