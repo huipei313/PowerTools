@@ -4,6 +4,7 @@ let plan;
 let images = [];
 let previewTimer;
 let previewSequence = 0;
+let autoDate;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -14,6 +15,11 @@ function el(tag, props = {}, ...children) {
 function today() {
   const now = new Date();
   return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function refreshDate() {
+  // A page left open overnight must not keep stamping yesterday; a date the user picked stays.
+  if ($('date').value === autoDate) $('date').value = autoDate = today();
 }
 
 function format(value) {
@@ -47,6 +53,11 @@ function showError(target, error) {
   showMessage(target, true, el('p', {textContent: error.message}), el('ul', {}, ...details));
 }
 
+function problemList(problems) {
+  return problems.length ? [el('details', {className: 'warnings'}, el('summary', {textContent: `${problems.length} 条数据提示`}),
+    el('ul', {}, ...problems.map(text => el('li', {textContent: text}))))] : [];
+}
+
 function choice(type, name, value, label, checked = false) {
   return el('label', {}, el('input', {type, name, value, checked}), el('span', {textContent: label}));
 }
@@ -62,9 +73,10 @@ function fieldRow(field) {
     input = el('select', {id}, el('option', {value: '', textContent: '未选择'}),
       ...field.choices.map(value => el('option', {value, textContent: value})));
   } else {
-    input = el('input', {id, type: 'text', autocomplete: 'off', inputMode: field.type === 'number' ? 'decimal' : 'text'});
+    input = el('input', {id, type: 'text', autocomplete: 'off', inputMode: field.type === 'number' ? 'decimal' : 'text', enterKeyHint: 'next'});
   }
   input.dataset.key = field.key;
+  if (field.keep) input.dataset.keep = '';
   const control = el('div', {className: 'control'}, input);
   if (field.type === 'number' && field.may_be_negative) {
     // iOS decimal keypads have no minus key.
@@ -76,7 +88,7 @@ function fieldRow(field) {
     control.append(sign);
   }
   if (field.unit) control.append(el('span', {className: 'unit', textContent: field.unit}));
-  const hint = [field.range && `合理范围 ${field.range}`, field.hint].filter(Boolean).join('；');
+  const hint = [field.range && `合理范围 ${field.range}`, field.hint, field.keep && '提交后保留'].filter(Boolean).join('；');
   return el('div', {className: 'field'},
     el('label', {htmlFor: id, textContent: field.label + (field.required ? '（必填）' : '')}),
     control,
@@ -106,7 +118,7 @@ function comparisonTable(rows) {
     el('th', {className: 'num', textContent: '基准值'}), el('th', {className: 'num', textContent: '偏差'}));
   const label = type => ({simulation: '仿真', calculation: '理论', mock_demo: 'MOCK'})[type];
   return el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows.map(row => el('tr', {},
-    el('td', {textContent: row.label}),
+    el('td', {textContent: row.note ? `${row.label}（${row.note}）` : row.label}),
     el('td', {textContent: `${row.baseline_label}〔${label(row.baseline_source_type)}〕`}),
     el('td', {className: 'num', textContent: `${format(row.reference)} ${row.unit}`}),
     el('td', {className: 'num', textContent: row.pct === null ? signed(row.diff, ` ${row.unit}`) : signed(row.pct, '%')})))));
@@ -133,14 +145,17 @@ async function preview() {
     $(`error-${field.key}`).hidden = !message;
     $(`field-${field.key}`).setAttribute('aria-invalid', String(Boolean(message)));
   }
-  $('derived').replaceChildren(...plan.derived.flatMap(item => [
-    el('dt', {textContent: item.label, title: item.formula}),
-    el('dd', {textContent: `${format(result.derived[item.key].value)} ${item.unit}`}),
-  ]));
+  $('derived').replaceChildren(...plan.derived.flatMap(item => {
+    const {value, error} = result.derived[item.key];
+    return [
+      el('dt', {textContent: item.label, title: item.formula}),
+      error ? el('dd', {className: 'hint', textContent: `未能计算：${error}`}) : el('dd', {textContent: `${format(value)} ${item.unit}`}),
+    ];
+  }));
   $('warnings').replaceChildren(...result.warnings.map(text => el('li', {textContent: `注意：${text}`})));
   const rows = result.comparison.filter(row => row.reference !== null);
   $('comparison').replaceChildren(...(rows.length ? [comparisonTable(rows)] : []));
-  $('preview').hidden = !Object.keys(data.readings).length;
+  $('preview').hidden = !plan.fields.some(field => field.type === 'number' && field.key in data.readings);
 }
 
 function renderImages() {
@@ -172,11 +187,20 @@ function addImages(event) {
   if (problems.length) showError($('message'), {message: '部分图片未添加', details: [...new Set(problems)]});
 }
 
+function enterMovesOn(event) {
+  // The phone keyboard's Enter would submit a half-filled form, and archived records are permanent.
+  if (event.key !== 'Enter' || event.isComposing || !event.target.matches('input[type=text], input[type=date]')) return;
+  event.preventDefault();
+  const inputs = [...$('form').querySelectorAll('input[type=text], input[type=date], select[data-key], textarea')];
+  inputs[inputs.indexOf(event.target) + 1]?.focus();
+}
+
 function clearForm() {
-  for (const input of document.querySelectorAll('[data-key]')) input.value = '';
+  for (const input of document.querySelectorAll('[data-key]:not([data-keep])')) input.value = '';
   $('notes').value = '';
   images.forEach(image => URL.revokeObjectURL(image.url));
   images = [];
+  refreshDate();
   renderImages();
   preview();
 }
@@ -194,6 +218,7 @@ async function submit(event) {
     form.append('image', image.file, image.file.name || 'photo.jpg');
     form.append('image_kind', image.kind);
   }
+  $('form').inert = true;
   $('submit').disabled = true;
   $('submit').textContent = '正在提交…';
   try {
@@ -208,6 +233,7 @@ async function submit(event) {
     }
     showError($('message'), error);
   } finally {
+    $('form').inert = false;
     $('submit').disabled = false;
     $('submit').textContent = '提交归档';
     $('message').scrollIntoView({block: 'center'});
@@ -224,6 +250,7 @@ async function loadRecords() {
   }
   $('history').hidden = false;
   $('report').disabled = !data.total;
+  $('problems').replaceChildren(...problemList(data.problems));
   $('records').replaceChildren(...(data.records.length ? data.records.map(record => el('li', {},
     el('div', {textContent: record.record_id}),
     el('div', {className: 'hint', textContent: `${record.source_label}，图片 ${record.images.length} 张`}),
@@ -237,15 +264,25 @@ async function makeReport() {
     const result = await api('/api/report', {method: 'POST'});
     const link = (href, textContent) => el('a', {href, textContent, target: '_blank'});
     showMessage($('report-result'), false, el('p', {textContent: `报告已生成，共 ${result.records} 条记录`}),
-      el('div', {className: 'links'}, link(result.html, '交互报告'), link(result.markdown, 'Markdown'), link(result.prompt, 'AI 排错提示词')));
+      el('div', {className: 'links'}, link(result.html, '交互报告'), link(result.markdown, 'Markdown'), link(result.prompt, 'AI 排错提示词')),
+      ...problemList(result.problems));
+    $('report-result').scrollIntoView({block: 'center', behavior: 'smooth'});
   } catch (error) {
     showError($('report-result'), error);
+    $('report-result').scrollIntoView({block: 'center', behavior: 'smooth'});
   } finally {
     $('report').disabled = false;
   }
 }
 
 async function start() {
+  if (/^(bench|benchlog)\./i.test(location.hostname)) {
+    const link = $('portal-link');
+    if (link) {
+      link.href = `${location.protocol}//${location.hostname.replace(/^[^.]+\./, '')}${location.port ? `:${location.port}` : ''}/`;
+      link.hidden = false;
+    }
+  }
   plan = await api('/api/plan');
   document.title = `${plan.project.name} · BenchLog`;
   $('project').textContent = plan.project.name;
@@ -257,12 +294,14 @@ async function start() {
   $('sources').append(...plan.source_types.map(s => choice('radio', 'source_type', s.id, s.label, only)));
   $('fields').append(...plan.fields.map(fieldRow));
   $('tags').append(...plan.tags.map(tag => choice('checkbox', 'tag', tag, tag)));
-  $('date').value = today();
+  $('date').value = autoDate = today();
+  document.addEventListener('visibilitychange', refreshDate);
   $('camera').addEventListener('change', addImages);
   $('gallery').addEventListener('change', addImages);
   $('fields').addEventListener('input', schedulePreview);
   $('conditions').addEventListener('change', schedulePreview);
   $('form').addEventListener('submit', submit);
+  $('form').addEventListener('keydown', enterMovesOn);
   $('report').addEventListener('click', makeReport);
   $('offline').hidden = true;
   $('form').hidden = false;

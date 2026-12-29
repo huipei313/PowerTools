@@ -7,13 +7,12 @@ import hashlib
 import io
 import math
 import re
-import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from . import BenchLogError
-from .plan import BaselineSpec, Plan
+from .plan import BaselineSpec, Plan, normal_unit
 
 # "Vout [V]" and "Vout (V)" carry a unit; simulator names such as "V(out)" do not.
 _HEADER = re.compile(r"\s*(?P<name>\S.*?)\s*(?:\[(?P<square>[^\]]*)\]|(?<=\s)\((?P<round>[^)]*)\))?\s*")
@@ -31,10 +30,6 @@ class Baseline:
     columns: tuple[str, ...]
     computed: tuple[str, ...]
     warnings: tuple[str, ...]
-
-
-def _unit(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).replace(" ", "")
 
 
 def _parse_number(text: str, where: str) -> float | None:
@@ -84,7 +79,7 @@ def load_baseline(plan: Plan, spec: BaselineSpec) -> Baseline:
         if name not in headers or (name in spec.key and metric.key not in spec.columns):
             continue
         index, unit = headers[name]
-        if unit is not None and _unit(unit) != _unit(metric.unit):
+        if unit is not None and normal_unit(unit) != normal_unit(metric.unit):
             raise BaselineError(f"基准 {spec.id} 的 {name} 单位为 {unit!r}，与计划中的 {metric.unit!r} 不一致")
         used[metric.key] = index
     if not used:
@@ -174,6 +169,10 @@ def compare(plan: Plan, baselines: list[Baseline], condition_id: str, values: Ma
                     note = "基准为 0，百分比无意义"
                 else:
                     pct = diff / abs(reference) * 100
+                    if not math.isfinite(pct):
+                        pct, note = None, "偏差百分比超出可表示范围，请检查读数与基准"
+                if not math.isfinite(diff):
+                    diff, note = None, "偏差超出可表示范围，请检查读数与基准"
             result.append({
                 "metric": metric.key, "label": metric.label, "unit": metric.unit,
                 "baseline": baseline.spec.id, "baseline_label": baseline.spec.label,

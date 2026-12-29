@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import re
 import xml.etree.ElementTree as ET
@@ -6,6 +7,8 @@ from urllib.parse import unquote
 
 import pytest
 
+from benchlog.charts import Series, render
+from benchlog.plan import load_plan
 from benchlog.records import ImageUpload, Submission, save_record
 from benchlog.report import ReportError, ai_prompt, collect, generate_report
 
@@ -118,3 +121,79 @@ def test_flat_and_single_point_data_still_draws(plan, workspace):
     folder = generate_report(plan, workspace)["directory"]
     for path in (folder / "charts").iterdir():
         assert "nan" not in path.read_text(encoding="utf-8").lower()
+
+
+def test_keys_differing_only_by_case_get_separate_charts(plan_dir, workspace):
+    path = plan_dir / "test_plan.yaml"
+    text = path.read_text(encoding="utf-8").replace("key: ref,", "key: Raw,").replace("raw - ref", "raw - Raw")
+    path.write_text(text, encoding="utf-8")
+    (plan_dir / "calc.csv").write_text("T,Raw,raw\n85,85,85.1\n", encoding="utf-8")
+    plan = load_plan(path)
+    save_record(plan, workspace, Submission("hot", "measured", {"Raw": 85, "raw": 86}))
+    folder = generate_report(plan, workspace)["directory"]
+    names = {p.name for p in (folder / "charts").iterdir()}
+    assert {"measured_Raw_values.svg", "measured_raw_2_values.svg"} <= names and len(names) == 8
+    links = local_links(folder, (folder / "report.md").read_text(encoding="utf-8"), r"!\[.*\]\((\S+)\)")
+    assert len(set(links)) == 8 and all(p.is_file() for p in links)
+
+
+def test_readings_are_shown_with_all_their_digits(plan, workspace):
+    save_record(plan, workspace, Submission("hot", "measured", {"ref": 85, "raw": "1000123.4"}))
+    folder = generate_report(plan, workspace)["directory"]
+    for name in ("report.md", "report.html", "ai_prompt.md", "charts/measured_raw_values.svg"):
+        text = (folder / name).read_text(encoding="utf-8")
+        assert "1000123.4" in text and "1.00012e+06" not in text
+
+
+def test_redefined_condition_is_not_compared(filled, plan_dir, workspace):
+    path = plan_dir / "test_plan.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("params: {T: 85}", "params: {T: 60}"), encoding="utf-8")
+    data = collect(load_plan(path), workspace)
+    compared = {rid for g in data.groups for rid, rows in g.comparisons.items() if rows}
+    assert compared == {"2026-03-05_temp-probe_cold_001"}
+    folder = generate_report(load_plan(path), workspace)["directory"]
+    assert "不参与基准对比" in (folder / "report.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("raws", [["1.7e308"], ["1.7e308", "-1.7e308"], ["1.7e308", "1.7e308"], ["5e-324"], ["1e200"]])
+def test_extreme_readings_skip_the_chart_with_a_notice(plan, workspace, raws):
+    for raw in raws:
+        save_record(plan, workspace, Submission("hot", "measured", {"ref": 85, "raw": raw}))
+    result = generate_report(plan, workspace)
+    names = {p.name for p in (result["directory"] / "charts").iterdir()}
+    assert "measured_raw_values.svg" not in names and "measured_ref_values.svg" in names
+    for name in ("report.md", "report.html", "ai_prompt.md"):
+        text = (result["directory"] / name).read_text(encoding="utf-8")
+        assert "未画图" in text and "超出绘图范围" in text
+        assert f"{float(raws[0]):.12g}" in text
+        assert not re.search(r"(?<![A-Za-z])[+-]?(?:inf|nan)(?![A-Za-z])", text)
+
+
+def test_prompt_states_missing_images(plan, workspace, png):
+    record = save_record(plan, workspace, Submission("hot", "measured", {"ref": 85}, [ImageUpload("a.png", png)]))
+    (workspace / "archive" / record["images"][0]["file"]).unlink()
+    text = ai_prompt(collect(plan, workspace, record_id=record["record_id"]))
+    assert "## 数据完整性提示" in text and "图片缺失" in text
+
+
+def test_empty_chart_is_refused_with_its_title():
+    with pytest.raises(ValueError, match="没有任何数据点：标题"):
+        render("标题", "", "V", ["C1"], [Series("a", 1, [])])
+
+
+def test_summary_states_coverage_warnings_and_largest_deviation(filled, workspace):
+    folder = generate_report(filled, workspace)["directory"]
+    text = (folder / "report.md").read_text(encoding="utf-8")
+    measured = text.split("## 硬件实测")[1].split("## 仿真结果")[0]
+    assert "不代表合格判定" in measured and "工况覆盖：2 / 3，未测：冰点" in measured
+    assert "超出合理范围：1 项" in measured and "误差 = 0.6 °C 超出合理范围" in measured
+    html = (folder / "report.html").read_text(encoding="utf-8")
+    assert "工况覆盖：2 / 3，未测：冰点" in html and "工况覆盖：1 / 3" in html
+
+
+def test_report_allows_only_its_own_script(filled, workspace):
+    text = (generate_report(filled, workspace)["directory"] / "report.html").read_text(encoding="utf-8")
+    scripts = re.findall(r"<script>(.*?)</script>", text, re.S)
+    assert len(scripts) == 1
+    digest = base64.b64encode(hashlib.sha256(scripts[0].encode("utf-8")).digest()).decode()
+    assert f"script-src 'sha256-{digest}'" in text and "@media print" in text

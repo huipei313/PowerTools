@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 416" width="720" height="416" style="min-width:720px" role="group" aria-label="效率：记录值与基准">
+<style>svg.chart{--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#6a4ce2;--s5:#008a17}svg.chart{font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif}svg.chart .bg{fill:var(--surface)}svg.chart text{fill:var(--ink2);font-size:12px}svg.chart text.title{fill:var(--ink);font-size:15px;font-weight:600}svg.chart .grid{stroke:var(--grid);stroke-width:1}svg.chart .axis{stroke:var(--axis);stroke-width:1}svg.chart .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}svg.chart .mark{stroke:var(--surface);stroke-width:2}svg.chart .band{fill:transparent}svg.chart .band:hover,svg.chart .band:focus{fill:var(--ink);fill-opacity:.06;outline:none}svg.chart .f1{fill:var(--s1)}svg.chart .l1{stroke:var(--s1)}svg.chart .f2{fill:var(--s2)}svg.chart .l2{stroke:var(--s2)}svg.chart .f3{fill:var(--s3)}svg.chart .l3{stroke:var(--s3)}svg.chart .f4{fill:var(--s4)}svg.chart .l4{stroke:var(--s4)}svg.chart .f5{fill:var(--s5)}svg.chart .l5{stroke:var(--s5)}</style>
+<rect class="bg" width="720" height="416"/>
+<text class="title" x="20" y="28">效率：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<polygon class="mark f3" points="223.0,75.0 230.0,82.0 223.0,89.0 216.0,82.0"/>
+<text x="236.0" y="86">虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<circle class="mark f2" cx="27.0" cy="100.0" r="5.5"/>
+<text x="40.0" y="104">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="132" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="364.0" y2="364.0"/>
+<text x="62" y="368.0" text-anchor="end">90</text>
+<line class="grid" x1="72" x2="696" y1="290.7" y2="290.7"/>
+<text x="62" y="294.7" text-anchor="end">92</text>
+<line class="grid" x1="72" x2="696" y1="217.3" y2="217.3"/>
+<text x="62" y="221.3" text-anchor="end">94</text>
+<line class="grid" x1="72" x2="696" y1="144.0" y2="144.0"/>
+<text x="62" y="148.0" text-anchor="end">96</text>
+<text x="124.0" y="384" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="384" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="384" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="384" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="384" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="384" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,218.2 228.0,160.0 332.0,182.8 436.0,249.0 540.0,191.9 644.0,214.2"/>
+<polyline class="line l3" points="124.0,243.7 228.0,193.1 332.0,226.9 436.0,274.5 540.0,225.0 644.0,258.0"/>
+<polyline class="line l2" points="124.0,243.7 228.0,178.4 332.0,197.0 436.0,269.4 540.0,194.9 644.0,332.5"/>
+<rect class="mark f1" x="119.0" y="213.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="155.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="177.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="244.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="186.9" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="209.2" width="10" height="10" rx="1"/>
+<polygon class="mark f3" points="124.0,236.7 131.0,243.7 124.0,250.7 117.0,243.7"/>
+<polygon class="mark f3" points="228.0,186.1 235.0,193.1 228.0,200.1 221.0,193.1"/>
+<polygon class="mark f3" points="332.0,219.9 339.0,226.9 332.0,233.9 325.0,226.9"/>
+<polygon class="mark f3" points="436.0,267.5 443.0,274.5 436.0,281.5 429.0,274.5"/>
+<polygon class="mark f3" points="540.0,218.0 547.0,225.0 540.0,232.0 533.0,225.0"/>
+<polygon class="mark f3" points="644.0,251.0 651.0,258.0 644.0,265.0 637.0,258.0"/>
+<circle class="mark f2" cx="124.0" cy="243.7" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="178.4" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="197.0" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="269.4" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="194.9" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="333.3" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="331.6" r="5.5"/>
+<rect class="band" x="72.0" y="144" width="104.0" height="220"><title>12 V / 0.5 A
+简化损耗模型〔理论计算〕：93.9759 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.28 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：93.2797 %</title></rect>
+<rect class="band" x="176.0" y="144" width="104.0" height="220"><title>12 V / 1.5 A
+简化损耗模型〔理论计算〕：95.5627 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：94.66 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：95.061 %</title></rect>
+<rect class="band" x="280.0" y="144" width="104.0" height="220"><title>12 V / 3.0 A
+简化损耗模型〔理论计算〕：94.943 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.74 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：94.5558 %</title></rect>
+<rect class="band" x="384.0" y="144" width="104.0" height="220"><title>24 V / 0.5 A
+简化损耗模型〔理论计算〕：93.1357 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：92.44 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：92.5802 %</title></rect>
+<rect class="band" x="488.0" y="144" width="104.0" height="220"><title>24 V / 1.5 A
+简化损耗模型〔理论计算〕：94.6941 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.79 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：94.6115 %</title></rect>
+<rect class="band" x="592.0" y="144" width="104.0" height="220"><title>24 V / 3.0 A
+简化损耗模型〔理论计算〕：94.0851 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：92.89 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：90.8378、90.8827 %</title></rect>
+</svg>

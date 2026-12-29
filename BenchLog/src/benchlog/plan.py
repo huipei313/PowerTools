@@ -5,10 +5,11 @@ from __future__ import annotations
 import keyword
 import math
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import yaml
 
@@ -26,6 +27,7 @@ FIELD_TYPES = ("number", "text", "choice")
 MAX_BASELINES = 4
 
 _ID = re.compile(r"[\w-]{1,48}")
+_SCIENTIFIC = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)[eE][+-]?\d+")
 
 
 class PlanError(BenchLogError):
@@ -34,6 +36,8 @@ class PlanError(BenchLogError):
 
 @dataclass(frozen=True)
 class Field:
+    digits: ClassVar[int] = 12  # show readings as entered
+
     key: str
     label: str
     type: str = "number"
@@ -44,10 +48,13 @@ class Field:
     choices: tuple[str, ...] = ()
     hint: str = ""
     compare: bool = True
+    keep: bool = False
 
 
 @dataclass(frozen=True)
 class Derived:
+    digits: ClassVar[int] = 6
+
     key: str
     label: str
     formula: Formula
@@ -104,7 +111,7 @@ class Plan:
     def compute_derived(self, values: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         known = {k: v for k, v in values.items() if isinstance(v, (int, float))}
         results: dict[str, dict[str, Any]] = {}
-        for item in _evaluation_order(self.derived):
+        for item in evaluation_order(self.derived):
             try:
                 value, error = item.formula.evaluate(known), None
                 known[item.key] = value
@@ -121,10 +128,14 @@ class Plan:
                 continue
             if (metric.low is not None and value < metric.low) or (metric.high is not None and value > metric.high):
                 warnings.append(
-                    f"{metric.label} = {value:.6g} {metric.unit}".rstrip()
+                    f"{metric.label} = {value:.{metric.digits}g} {metric.unit}".rstrip()
                     + f" 超出合理范围 {range_text(metric)}"
                 )
         return warnings
+
+
+def normal_unit(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).replace(" ", "")
 
 
 def range_text(metric: Field | Derived) -> str:
@@ -137,7 +148,7 @@ def range_text(metric: Field | Derived) -> str:
     return f"{metric.low:g} ~ {metric.high:g} {metric.unit}".rstrip()
 
 
-def _evaluation_order(derived: tuple[Derived, ...]) -> list[Derived]:
+def evaluation_order(derived: tuple[Derived, ...]) -> list[Derived]:
     keys = {item.key for item in derived}
     done: set[str] = set()
     ordered: list[Derived] = []
@@ -209,13 +220,19 @@ class _Reader:
 
 
 def _number(value: Any, where: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise PlanError(f"{where} 必须是有限数值，当前为 {value!r}")
-    return float(value)
+    # PyYAML reads 10e-6 (no decimal point) as a string.
+    scientific = isinstance(value, str) and _SCIENTIFIC.fullmatch(value)
+    try:
+        number = float(value) if scientific or type(value) in (int, float) else math.nan
+    except OverflowError:
+        number = math.nan
+    if not math.isfinite(number):
+        raise PlanError(f"{where} 必须是有限数值，当前为 {str(value)[:40]!r}")
+    return number
 
 
 def _field(data: Any, index: int) -> Field:
-    r = _Reader(data, f"fields[{index}]", {"key", "label", "type", "unit", "required", "range", "choices", "hint", "compare"})
+    r = _Reader(data, f"fields[{index}]", {"key", "label", "type", "unit", "required", "range", "choices", "hint", "compare", "keep"})
     key = r.text("key")
     kind = r.text("type", "number")
     if kind not in FIELD_TYPES:
@@ -226,8 +243,10 @@ def _field(data: Any, index: int) -> Field:
         raise PlanError(f"{r.where}：type: choice 与 choices 必须同时使用")
     if kind != "number" and (low is not None or high is not None):
         raise PlanError(f"{r.where}：只有 number 字段可以设置 range")
+    if kind == "number" and r.flag("keep"):
+        raise PlanError(f"{r.where}：读数不能设置 keep，否则上一条的数值会混入下一条记录")
     return Field(key, r.text("label", key), kind, r.text("unit", ""), r.flag("required"), low, high, choices,
-                 r.text("hint", ""), r.flag("compare", True))
+                 r.text("hint", ""), r.flag("compare", True), r.flag("keep"))
 
 
 def _derived(data: Any, index: int) -> Derived:
@@ -319,6 +338,9 @@ def _check(plan: Plan) -> None:
     for key in keys:
         if not key.isidentifier() or keyword.iskeyword(key) or key in RESERVED_NAMES:
             raise PlanError(f"字段 key 不可用作公式变量名：{key!r}")
+        # Python normalizes identifiers inside formulas, so the micro sign would never match itself.
+        if unicodedata.normalize("NFKC", key) != key:
+            raise PlanError(f"字段 key {key!r} 含兼容字符，请改用 {unicodedata.normalize('NFKC', key)!r}")
     if len(set(keys)) != len(keys):
         raise PlanError("fields 与 derived 的 key 不能重复")
     _unique([c.id for c in plan.conditions], "工况 id")
@@ -329,7 +351,7 @@ def _check(plan: Plan) -> None:
         unknown = sorted(item.formula.names - metric_keys)
         if unknown:
             raise PlanError(f"派生量 {item.key} 引用了未定义的数值字段：{', '.join(unknown)}")
-    _evaluation_order(plan.derived)
+    evaluation_order(plan.derived)
 
     for spec in plan.baselines:
         unknown = sorted(spec.columns.keys() - metric_keys)

@@ -104,11 +104,16 @@ class Formula:
             raise FormulaError("数值溢出") from exc
         except (ValueError, TypeError) as exc:
             raise FormulaError("超出函数定义域") from exc
-        if isinstance(result, complex) or not math.isfinite(result):
-            raise FormulaError("结果不是有限实数")
         return result
 
     def _eval(self, node: ast.AST, values: Mapping[str, float]) -> float:
+        # Checked at every step: 1/inf or abs(complex) would otherwise turn into a plausible number.
+        result = self._compute(node, values)
+        if isinstance(result, complex) or not math.isfinite(result):
+            raise FormulaError("计算过程出现非有限实数")
+        return result
+
+    def _compute(self, node: ast.AST, values: Mapping[str, float]) -> float:
         # Everything is a float, so ** overflows quickly instead of building huge integers.
         if isinstance(node, ast.Constant):
             return float(node.value)

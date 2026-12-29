@@ -1,0 +1,1013 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="script-src 'sha256-RUUQLJyzPUyjFJq5qQjqt2lAlNnhikWJ5nRfj9q2G3Y='; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>[MOCK DEMO] 虚拟降压模块示例 测试报告</title><style>:root{color-scheme:light dark;--page:#f9f9f9;--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#6a4ce2;--s5:#008a17}@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#9887ef;--s5:#0aac23}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:24px 20px 64px}
+h1{font-size:26px;line-height:1.3;margin:0 0 4px}h2{font-size:20px;margin:40px 0 12px}h3{font-size:16px;margin:24px 0 8px}
+.muted{color:var(--ink2);font-size:13px}
+.mock{position:sticky;top:0;z-index:5;background:#fbb315;color:#191919;font-weight:700;padding:10px 20px;text-align:center}
+.filters{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}
+.filters label{display:grid;gap:4px;font-size:13px;color:var(--ink2)}
+select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:6px 10px;max-width:90vw}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--grid);border-radius:8px;margin:0 0 16px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--grid);white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+th button{all:unset;cursor:pointer;font-weight:600}th button:focus-visible{outline:2px solid var(--s1)}
+th[aria-sort=ascending] button::after{content:" ↑"}th[aria-sort=descending] button::after{content:" ↓"}
+svg.chart{display:block;width:100%;max-width:960px;height:auto}
+.record{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:16px;margin:0 0 16px}
+.record h4{margin:0 0 8px;font-size:14px;overflow-wrap:anywhere}.record p{margin:4px 0;overflow-wrap:anywhere}
+.images{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px}
+figure{margin:0;max-width:480px}figure img{max-width:100%;height:auto;display:block;border-radius:4px}
+figcaption{font-size:12px;color:var(--ink2);overflow-wrap:anywhere}
+#tip{position:fixed;z-index:10;pointer-events:none;white-space:pre-line;background:var(--ink);color:var(--surface);font-size:12px;line-height:1.5;padding:8px 10px;border-radius:6px;max-width:340px}
+[hidden]{display:none!important}
+@media print{
+main{max-width:none;padding:12px 0}.mock{position:static;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.filters,#tip{display:none}.scroll{overflow:visible;border:0}
+table{font-size:9px}th,td{white-space:normal;overflow-wrap:anywhere;padding:3px 4px}
+svg.chart{min-width:0!important;max-width:12.5cm}figure{max-width:8cm}.scroll{margin:0 0 6px}svg.chart,tr,figure{break-inside:avoid}h2,h3,h4{break-after:avoid}
+}
+svg.chart{font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif}svg.chart .bg{fill:var(--surface)}svg.chart text{fill:var(--ink2);font-size:12px}svg.chart text.title{fill:var(--ink);font-size:15px;font-weight:600}svg.chart .grid{stroke:var(--grid);stroke-width:1}svg.chart .axis{stroke:var(--axis);stroke-width:1}svg.chart .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}svg.chart .mark{stroke:var(--surface);stroke-width:2}svg.chart .band{fill:transparent}svg.chart .band:hover,svg.chart .band:focus{fill:var(--ink);fill-opacity:.06;outline:none}svg.chart .f1{fill:var(--s1)}svg.chart .l1{stroke:var(--s1)}svg.chart .f2{fill:var(--s2)}svg.chart .l2{stroke:var(--s2)}svg.chart .f3{fill:var(--s3)}svg.chart .l3{stroke:var(--s3)}svg.chart .f4{fill:var(--s4)}svg.chart .l4{stroke:var(--s4)}svg.chart .f5{fill:var(--s5)}svg.chart .l5{stroke:var(--s5)}@media print{:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#6a4ce2;--s5:#008a17}}</style></head><body><div class="mock" role="note">MOCK DEMO：本报告含虚构演示数据；标为 MOCK DEMO 的内容不是硬件实测，不可用于工程结论。</div><main><h1>[MOCK DEMO] 虚拟降压模块示例 测试报告</h1><p class=muted>生成时间：2026-12-27T02:20:29+08:00</p><p>虚构的 5 V / 3 A 降压模块，仅用于演示 BenchLog 的完整流程。</p><div class="filters"><label>数据来源<select data-filter="source"><option value="">全部</option><option value="mock_demo">MOCK DEMO（虚构演示数据，非实测）</option></select></label><label>对比量<select data-filter="metric"><option value="">全部</option><option value="Iin">输入电流</option><option value="Vout">输出电压</option><option value="Vpp">输出纹波峰峰值</option><option value="dT">温升</option><option value="efficiency">效率</option><option value="loss">损耗</option><option value="ripple_pct">纹波占比</option></select></label><label>偏差表基准<select data-filter="baseline"><option value="">全部</option><option value="theory">简化损耗模型〔理论计算〕</option><option value="sim">虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</option></select></label></div><section data-source="mock_demo"><h2>MOCK DEMO（虚构演示数据，非实测）</h2><h3>摘要</h3><p class=muted>由归档数值自动统计，不代表合格判定。</p><ul><li>测试日期：2026-01-15</li><li>工况覆盖：6 / 6</li><li>超出合理范围：2 项，见下</li><li>24 V / 3.0 A（2026-01-15_demo-buck_vin24-io3p0_001）：输出纹波峰峰值 = 81.8 mV 超出合理范围 0 ~ 40 mV</li><li>24 V / 3.0 A（2026-01-15_demo-buck_vin24-io3p0_001）：纹波占比 = 1.64158 % 超出合理范围 0 ~ 1 %</li><li>相对 简化损耗模型〔理论计算〕 的最大百分比偏差：纹波占比 +303.7%（24 V / 3.0 A，2026-01-15_demo-buck_vin24-io3p0_001）</li><li>相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕 的最大百分比偏差：输出纹波峰峰值 +259.2%（24 V / 3.0 A，2026-01-15_demo-buck_vin24-io3p0_001）</li></ul><div class="scroll" data-metric="Iin"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="输入电流：记录值与基准">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">输入电流：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<circle class="mark f2" cx="223.0" cy="82.0" r="5.5"/>
+<text x="236.0" y="86">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="114" text-anchor="end">A</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="272.7" y2="272.7"/>
+<text x="62" y="276.7" text-anchor="end">0.5</text>
+<line class="grid" x1="72" x2="696" y1="199.3" y2="199.3"/>
+<text x="62" y="203.3" text-anchor="end">1</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">1.5</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,313.5 228.0,250.1 332.0,152.9 436.0,329.6 540.0,297.6 644.0,248.6"/>
+<polyline class="line l2" points="124.0,313.2 228.0,249.9 332.0,152.0 436.0,329.5 540.0,297.6 644.0,245.2"/>
+<rect class="mark f1" x="119.0" y="308.5" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="245.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="147.9" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="324.6" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="292.6" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="243.6" width="10" height="10" rx="1"/>
+<circle class="mark f2" cx="124.0" cy="313.2" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="249.9" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="152.0" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="329.5" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="297.6" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="245.4" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="245.0" r="5.5"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+简化损耗模型〔理论计算〕：0.221688 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.2237 A" data-tip="12 V / 0.5 A
+简化损耗模型〔理论计算〕：0.221688 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.2237 A"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+简化损耗模型〔理论计算〕：0.654021 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.6555 A" data-tip="12 V / 1.5 A
+简化损耗模型〔理论计算〕：0.654021 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.6555 A"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+简化损耗模型〔理论计算〕：1.31658 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：1.3225 A" data-tip="12 V / 3.0 A
+简化损耗模型〔理论计算〕：1.31658 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：1.3225 A"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+简化损耗模型〔理论计算〕：0.111844 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.1122 A" data-tip="24 V / 0.5 A
+简化损耗模型〔理论计算〕：0.111844 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.1122 A"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+简化损耗模型〔理论计算〕：0.33001 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.3301 A" data-tip="24 V / 1.5 A
+简化损耗模型〔理论计算〕：0.33001 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.3301 A"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+简化损耗模型〔理论计算〕：0.664292 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.6857、0.6888 A" data-tip="24 V / 3.0 A
+简化损耗模型〔理论计算〕：0.664292 A
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.6857、0.6888 A"/>
+</svg>
+</div><div class="scroll" data-metric="Iin"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="输入电流：相对基准的偏差">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">输入电流：相对基准的偏差</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">相对 简化损耗模型〔理论计算〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="291.0" y2="291.0"/>
+<text x="62" y="295.0" text-anchor="end">1</text>
+<line class="grid" x1="72" x2="696" y1="236.0" y2="236.0"/>
+<text x="62" y="240.0" text-anchor="end">2</text>
+<line class="grid" x1="72" x2="696" y1="181.0" y2="181.0"/>
+<text x="62" y="185.0" text-anchor="end">3</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">4</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,296.1 228.0,333.6 332.0,321.3 436.0,328.5 540.0,344.5 644.0,155.9"/>
+<rect class="mark f1" x="119.0" y="291.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="328.6" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="316.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="323.5" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="339.5" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="163.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="138.1" width="10" height="10" rx="1"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：0.907582 %" data-tip="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：0.907582 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：0.22614 %" data-tip="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：0.22614 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：0.44965 %" data-tip="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：0.44965 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：0.3183 %" data-tip="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：0.3183 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：0.0272719 %" data-tip="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：0.0272719 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：3.22268、3.68934 %" data-tip="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：3.22268、3.68934 %"/>
+</svg>
+</div><div class="scroll" data-metric="Vout"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="输出电压：记录值与基准">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">输出电压：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<circle class="mark f2" cx="223.0" cy="82.0" r="5.5"/>
+<text x="236.0" y="86">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="114" text-anchor="end">V</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">4.98</text>
+<line class="grid" x1="72" x2="696" y1="272.7" y2="272.7"/>
+<text x="62" y="276.7" text-anchor="end">4.99</text>
+<line class="grid" x1="72" x2="696" y1="199.3" y2="199.3"/>
+<text x="62" y="203.3" text-anchor="end">5</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">5.01</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,199.3 228.0,199.3 332.0,199.3 436.0,199.3 540.0,199.3 644.0,199.3"/>
+<polyline class="line l2" points="124.0,140.7 228.0,309.3 332.0,184.7 436.0,302.0 540.0,221.3 644.0,232.3"/>
+<rect class="mark f1" x="119.0" y="194.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="194.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="194.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="194.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="194.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="194.3" width="10" height="10" rx="1"/>
+<circle class="mark f2" cx="124.0" cy="140.7" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="309.3" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="184.7" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="302.0" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="221.3" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="324.0" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="140.7" r="5.5"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：5.008 V" data-tip="12 V / 0.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：5.008 V"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.985 V" data-tip="12 V / 1.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.985 V"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：5.002 V" data-tip="12 V / 3.0 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：5.002 V"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.986 V" data-tip="24 V / 0.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.986 V"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.997 V" data-tip="24 V / 1.5 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.997 V"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.983、5.008 V" data-tip="24 V / 3.0 A
+简化损耗模型〔理论计算〕：5 V
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.983、5.008 V"/>
+</svg>
+</div><div class="scroll" data-metric="Vout"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="输出电压：相对基准的偏差">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">输出电压：相对基准的偏差</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">相对 简化损耗模型〔理论计算〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">-0.4</text>
+<line class="grid" x1="72" x2="696" y1="272.7" y2="272.7"/>
+<text x="62" y="276.7" text-anchor="end">-0.2</text>
+<line class="axis" x1="72" x2="696" y1="199.3" y2="199.3"/>
+<text x="62" y="203.3" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">0.2</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,140.7 228.0,309.3 332.0,184.7 436.0,302.0 540.0,221.3 644.0,232.3"/>
+<rect class="mark f1" x="119.0" y="135.7" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="304.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="179.7" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="297.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="216.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="319.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="135.7" width="10" height="10" rx="1"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：0.16 %" data-tip="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：0.16 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.3 %" data-tip="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.3 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：0.04 %" data-tip="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：0.04 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：-0.28 %" data-tip="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：-0.28 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.06 %" data-tip="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.06 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：-0.34、0.16 %" data-tip="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：-0.34、0.16 %"/>
+</svg>
+</div><div class="scroll" data-metric="Vpp"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 416" width="720" height="416" style="min-width:720px" role="group" aria-label="输出纹波峰峰值：记录值与基准">
+<rect class="bg" width="720" height="416"/>
+<text class="title" x="20" y="28">输出纹波峰峰值：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<polygon class="mark f3" points="223.0,75.0 230.0,82.0 223.0,89.0 216.0,82.0"/>
+<text x="236.0" y="86">虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<circle class="mark f2" cx="27.0" cy="100.0" r="5.5"/>
+<text x="40.0" y="104">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="132" text-anchor="end">mV</text>
+<line class="axis" x1="72" x2="696" y1="364.0" y2="364.0"/>
+<text x="62" y="368.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="320.0" y2="320.0"/>
+<text x="62" y="324.0" text-anchor="end">20</text>
+<line class="grid" x1="72" x2="696" y1="276.0" y2="276.0"/>
+<text x="62" y="280.0" text-anchor="end">40</text>
+<line class="grid" x1="72" x2="696" y1="232.0" y2="232.0"/>
+<text x="62" y="236.0" text-anchor="end">60</text>
+<line class="grid" x1="72" x2="696" y1="188.0" y2="188.0"/>
+<text x="62" y="192.0" text-anchor="end">80</text>
+<line class="grid" x1="72" x2="696" y1="144.0" y2="144.0"/>
+<text x="62" y="148.0" text-anchor="end">100</text>
+<text x="124.0" y="384" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="384" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="384" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="384" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="384" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="384" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,331.0 228.0,331.0 332.0,331.0 436.0,319.3 540.0,319.3 644.0,319.3"/>
+<polyline class="line l3" points="124.0,327.1 228.0,327.1 332.0,327.1 436.0,313.9 540.0,313.9 644.0,313.9"/>
+<polyline class="line l2" points="124.0,328.1 228.0,326.8 332.0,327.9 436.0,312.5 540.0,312.5 644.0,237.9"/>
+<rect class="mark f1" x="119.0" y="326.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="326.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="326.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="314.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="314.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="314.3" width="10" height="10" rx="1"/>
+<polygon class="mark f3" points="124.0,320.1 131.0,327.1 124.0,334.1 117.0,327.1"/>
+<polygon class="mark f3" points="228.0,320.1 235.0,327.1 228.0,334.1 221.0,327.1"/>
+<polygon class="mark f3" points="332.0,320.1 339.0,327.1 332.0,334.1 325.0,327.1"/>
+<polygon class="mark f3" points="436.0,306.9 443.0,313.9 436.0,320.9 429.0,313.9"/>
+<polygon class="mark f3" points="540.0,306.9 547.0,313.9 540.0,320.9 533.0,313.9"/>
+<polygon class="mark f3" points="644.0,306.9 651.0,313.9 644.0,320.9 637.0,313.9"/>
+<circle class="mark f2" cx="124.0" cy="328.1" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="326.8" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="327.9" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="312.5" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="312.5" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="184.0" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="291.8" r="5.5"/>
+<rect class="band" x="72.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+简化损耗模型〔理论计算〕：14.9811 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：16.78 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：16.3 mV" data-tip="12 V / 0.5 A
+简化损耗模型〔理论计算〕：14.9811 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：16.78 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：16.3 mV"/>
+<rect class="band" x="176.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+简化损耗模型〔理论计算〕：14.9811 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：16.78 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：16.9 mV" data-tip="12 V / 1.5 A
+简化损耗模型〔理论计算〕：14.9811 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：16.78 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：16.9 mV"/>
+<rect class="band" x="280.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+简化损耗模型〔理论计算〕：14.9811 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：16.78 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：16.4 mV" data-tip="12 V / 3.0 A
+简化损耗模型〔理论计算〕：14.9811 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：16.78 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：16.4 mV"/>
+<rect class="band" x="384.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+简化损耗模型〔理论计算〕：20.3314 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：22.77 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：23.4 mV" data-tip="24 V / 0.5 A
+简化损耗模型〔理论计算〕：20.3314 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：22.77 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：23.4 mV"/>
+<rect class="band" x="488.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+简化损耗模型〔理论计算〕：20.3314 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：22.77 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：23.4 mV" data-tip="24 V / 1.5 A
+简化损耗模型〔理论计算〕：20.3314 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：22.77 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：23.4 mV"/>
+<rect class="band" x="592.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+简化损耗模型〔理论计算〕：20.3314 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：22.77 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：81.8、32.8 mV" data-tip="24 V / 3.0 A
+简化损耗模型〔理论计算〕：20.3314 mV
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：22.77 mV
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：81.8、32.8 mV"/>
+</svg>
+</div><div class="scroll" data-metric="Vpp"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="输出纹波峰峰值：相对基准的偏差">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">输出纹波峰峰值：相对基准的偏差</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">相对 简化损耗模型〔理论计算〕</text>
+<polygon class="mark f3" points="255.0,75.0 262.0,82.0 255.0,89.0 248.0,82.0"/>
+<text x="268.0" y="86">相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">-100</text>
+<line class="axis" x1="72" x2="696" y1="302.0" y2="302.0"/>
+<text x="62" y="306.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="258.0" y2="258.0"/>
+<text x="62" y="262.0" text-anchor="end">100</text>
+<line class="grid" x1="72" x2="696" y1="214.0" y2="214.0"/>
+<text x="62" y="218.0" text-anchor="end">200</text>
+<line class="grid" x1="72" x2="696" y1="170.0" y2="170.0"/>
+<text x="62" y="174.0" text-anchor="end">300</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">400</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,298.1 228.0,296.4 332.0,297.8 436.0,295.4 540.0,295.4 644.0,222.0"/>
+<polyline class="line l3" points="124.0,303.3 228.0,301.7 332.0,303.0 436.0,300.8 540.0,300.8 644.0,235.3"/>
+<rect class="mark f1" x="119.0" y="293.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="291.4" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="292.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="290.4" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="290.4" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="164.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="270.0" width="10" height="10" rx="1"/>
+<polygon class="mark f3" points="124.0,296.3 131.0,303.3 124.0,310.3 117.0,303.3"/>
+<polygon class="mark f3" points="228.0,294.7 235.0,301.7 228.0,308.7 221.0,301.7"/>
+<polygon class="mark f3" points="332.0,296.0 339.0,303.0 332.0,310.0 325.0,303.0"/>
+<polygon class="mark f3" points="436.0,293.8 443.0,300.8 436.0,307.8 429.0,300.8"/>
+<polygon class="mark f3" points="540.0,293.8 547.0,300.8 540.0,307.8 533.0,300.8"/>
+<polygon class="mark f3" points="644.0,180.9 651.0,187.9 644.0,194.9 637.0,187.9"/>
+<polygon class="mark f3" points="644.0,275.6 651.0,282.6 644.0,289.6 637.0,282.6"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.80376 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-2.86055 %" data-tip="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.80376 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-2.86055 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：12.8088 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.715137 %" data-tip="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：12.8088 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.715137 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：9.47127 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-2.2646 %" data-tip="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：9.47127 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-2.2646 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：15.0929 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：2.7668 %" data-tip="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：15.0929 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：2.7668 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：15.0929 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：2.7668 %" data-tip="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：15.0929 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：2.7668 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：302.333、61.3268 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：259.245、44.0492 %" data-tip="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：302.333、61.3268 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：259.245、44.0492 %"/>
+</svg>
+</div><div class="scroll" data-metric="dT"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="温升：记录值与基准">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">温升：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<circle class="mark f2" cx="223.0" cy="82.0" r="5.5"/>
+<text x="236.0" y="86">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="114" text-anchor="end">°C</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="291.0" y2="291.0"/>
+<text x="62" y="295.0" text-anchor="end">10</text>
+<line class="grid" x1="72" x2="696" y1="236.0" y2="236.0"/>
+<text x="62" y="240.0" text-anchor="end">20</text>
+<line class="grid" x1="72" x2="696" y1="181.0" y2="181.0"/>
+<text x="62" y="185.0" text-anchor="end">30</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">40</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,324.0 228.0,298.1 332.0,236.1 436.0,320.7 540.0,288.2 644.0,216.3"/>
+<polyline class="line l2" points="124.0,321.2 228.0,292.6 332.0,227.2 436.0,318.5 540.0,287.1 644.0,138.6"/>
+<rect class="mark f1" x="119.0" y="319.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="293.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="231.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="315.7" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="283.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="211.3" width="10" height="10" rx="1"/>
+<circle class="mark f2" cx="124.0" cy="321.2" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="292.6" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="227.2" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="318.5" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="287.1" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="138.6" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="138.6" r="5.5"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+简化损耗模型〔理论计算〕：4.00625 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.5 °C" data-tip="12 V / 0.5 A
+简化损耗模型〔理论计算〕：4.00625 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：4.5 °C"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+简化损耗模型〔理论计算〕：8.70625 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：9.7 °C" data-tip="12 V / 1.5 A
+简化损耗模型〔理论计算〕：8.70625 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：9.7 °C"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+简化损耗模型〔理论计算〕：19.975 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：21.6 °C" data-tip="12 V / 3.0 A
+简化损耗模型〔理论计算〕：19.975 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：21.6 °C"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+简化损耗模型〔理论计算〕：4.60625 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：5 °C" data-tip="24 V / 0.5 A
+简化损耗模型〔理论计算〕：4.60625 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：5 °C"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+简化损耗模型〔理论计算〕：10.5062 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：10.7 °C" data-tip="24 V / 1.5 A
+简化损耗模型〔理论计算〕：10.5062 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：10.7 °C"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+简化损耗模型〔理论计算〕：23.575 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：37.7、37.7 °C" data-tip="24 V / 3.0 A
+简化损耗模型〔理论计算〕：23.575 °C
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：37.7、37.7 °C"/>
+</svg>
+</div><div class="scroll" data-metric="dT"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="温升：相对基准的偏差">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">温升：相对基准的偏差</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">相对 简化损耗模型〔理论计算〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="272.7" y2="272.7"/>
+<text x="62" y="276.7" text-anchor="end">20</text>
+<line class="grid" x1="72" x2="696" y1="199.3" y2="199.3"/>
+<text x="62" y="203.3" text-anchor="end">40</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">60</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,300.8 228.0,304.1 332.0,316.2 436.0,314.7 540.0,339.2 644.0,126.3"/>
+<rect class="mark f1" x="119.0" y="295.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="299.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="311.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="309.7" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="334.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="121.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="121.3" width="10" height="10" rx="1"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：12.3245 %" data-tip="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：12.3245 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：11.4142 %" data-tip="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：11.4142 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：8.13517 %" data-tip="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：8.13517 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.54817 %" data-tip="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.54817 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：1.84463 %" data-tip="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：1.84463 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：59.9152、59.9152 %" data-tip="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：59.9152、59.9152 %"/>
+</svg>
+</div><div class="scroll" data-metric="efficiency"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 416" width="720" height="416" style="min-width:720px" role="group" aria-label="效率：记录值与基准">
+<rect class="bg" width="720" height="416"/>
+<text class="title" x="20" y="28">效率：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<polygon class="mark f3" points="223.0,75.0 230.0,82.0 223.0,89.0 216.0,82.0"/>
+<text x="236.0" y="86">虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<circle class="mark f2" cx="27.0" cy="100.0" r="5.5"/>
+<text x="40.0" y="104">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="132" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="364.0" y2="364.0"/>
+<text x="62" y="368.0" text-anchor="end">90</text>
+<line class="grid" x1="72" x2="696" y1="290.7" y2="290.7"/>
+<text x="62" y="294.7" text-anchor="end">92</text>
+<line class="grid" x1="72" x2="696" y1="217.3" y2="217.3"/>
+<text x="62" y="221.3" text-anchor="end">94</text>
+<line class="grid" x1="72" x2="696" y1="144.0" y2="144.0"/>
+<text x="62" y="148.0" text-anchor="end">96</text>
+<text x="124.0" y="384" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="384" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="384" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="384" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="384" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="384" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,218.2 228.0,160.0 332.0,182.8 436.0,249.0 540.0,191.9 644.0,214.2"/>
+<polyline class="line l3" points="124.0,243.7 228.0,193.1 332.0,226.9 436.0,274.5 540.0,225.0 644.0,258.0"/>
+<polyline class="line l2" points="124.0,243.7 228.0,178.4 332.0,197.0 436.0,269.4 540.0,194.9 644.0,332.5"/>
+<rect class="mark f1" x="119.0" y="213.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="155.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="177.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="244.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="186.9" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="209.2" width="10" height="10" rx="1"/>
+<polygon class="mark f3" points="124.0,236.7 131.0,243.7 124.0,250.7 117.0,243.7"/>
+<polygon class="mark f3" points="228.0,186.1 235.0,193.1 228.0,200.1 221.0,193.1"/>
+<polygon class="mark f3" points="332.0,219.9 339.0,226.9 332.0,233.9 325.0,226.9"/>
+<polygon class="mark f3" points="436.0,267.5 443.0,274.5 436.0,281.5 429.0,274.5"/>
+<polygon class="mark f3" points="540.0,218.0 547.0,225.0 540.0,232.0 533.0,225.0"/>
+<polygon class="mark f3" points="644.0,251.0 651.0,258.0 644.0,265.0 637.0,258.0"/>
+<circle class="mark f2" cx="124.0" cy="243.7" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="178.4" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="197.0" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="269.4" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="194.9" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="333.3" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="331.6" r="5.5"/>
+<rect class="band" x="72.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+简化损耗模型〔理论计算〕：93.9759 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.28 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：93.2797 %" data-tip="12 V / 0.5 A
+简化损耗模型〔理论计算〕：93.9759 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.28 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：93.2797 %"/>
+<rect class="band" x="176.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+简化损耗模型〔理论计算〕：95.5627 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：94.66 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：95.061 %" data-tip="12 V / 1.5 A
+简化损耗模型〔理论计算〕：95.5627 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：94.66 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：95.061 %"/>
+<rect class="band" x="280.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+简化损耗模型〔理论计算〕：94.943 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.74 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：94.5558 %" data-tip="12 V / 3.0 A
+简化损耗模型〔理论计算〕：94.943 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.74 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：94.5558 %"/>
+<rect class="band" x="384.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+简化损耗模型〔理论计算〕：93.1357 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：92.44 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：92.5802 %" data-tip="24 V / 0.5 A
+简化损耗模型〔理论计算〕：93.1357 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：92.44 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：92.5802 %"/>
+<rect class="band" x="488.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+简化损耗模型〔理论计算〕：94.6941 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.79 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：94.6115 %" data-tip="24 V / 1.5 A
+简化损耗模型〔理论计算〕：94.6941 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：93.79 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：94.6115 %"/>
+<rect class="band" x="592.0" y="144" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+简化损耗模型〔理论计算〕：94.0851 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：92.89 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：90.8378、90.8827 %" data-tip="24 V / 3.0 A
+简化损耗模型〔理论计算〕：94.0851 %
+虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：92.89 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：90.8378、90.8827 %"/>
+</svg>
+</div><div class="scroll" data-metric="efficiency"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="效率：相对基准的偏差">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">效率：相对基准的偏差</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">相对 简化损耗模型〔理论计算〕</text>
+<polygon class="mark f3" points="255.0,75.0 262.0,82.0 255.0,89.0 248.0,82.0"/>
+<text x="268.0" y="86">相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">-4</text>
+<line class="grid" x1="72" x2="696" y1="272.7" y2="272.7"/>
+<text x="62" y="276.7" text-anchor="end">-2</text>
+<line class="axis" x1="72" x2="696" y1="199.3" y2="199.3"/>
+<text x="62" y="203.3" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">2</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,226.5 228.0,218.6 332.0,214.3 436.0,221.2 540.0,202.5 644.0,325.0"/>
+<polyline class="line l3" points="124.0,199.3 228.0,183.8 332.0,167.4 436.0,193.8 540.0,167.2 644.0,279.5"/>
+<rect class="mark f1" x="119.0" y="221.5" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="213.6" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="209.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="216.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="197.5" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="320.9" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="319.1" width="10" height="10" rx="1"/>
+<polygon class="mark f3" points="124.0,192.3 131.0,199.3 124.0,206.3 117.0,199.3"/>
+<polygon class="mark f3" points="228.0,176.8 235.0,183.8 228.0,190.8 221.0,183.8"/>
+<polygon class="mark f3" points="332.0,160.4 339.0,167.4 332.0,174.4 325.0,167.4"/>
+<polygon class="mark f3" points="436.0,186.8 443.0,193.8 436.0,200.8 429.0,193.8"/>
+<polygon class="mark f3" points="540.0,160.2 547.0,167.2 540.0,174.2 533.0,167.2"/>
+<polygon class="mark f3" points="644.0,273.3 651.0,280.3 644.0,287.3 637.0,280.3"/>
+<polygon class="mark f3" points="644.0,271.6 651.0,278.6 644.0,285.6 637.0,278.6"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：-0.740858 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-0.000332267 %" data-tip="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：-0.740858 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-0.000332267 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.524952 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.423645 %" data-tip="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.524952 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.423645 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：-0.407816 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.870243 %" data-tip="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：-0.407816 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.870243 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：-0.596402 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.151681 %" data-tip="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：-0.596402 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.151681 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.0872481 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.875873 %" data-tip="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：-0.0872481 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：0.875873 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：-3.45145、-3.40376 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-2.20925、-2.16095 %" data-tip="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：-3.45145、-3.40376 %
+相对 虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕：-2.20925、-2.16095 %"/>
+</svg>
+</div><div class="scroll" data-metric="loss"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="损耗：记录值与基准">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">损耗：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<circle class="mark f2" cx="223.0" cy="82.0" r="5.5"/>
+<text x="236.0" y="86">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="114" text-anchor="end">W</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="291.0" y2="291.0"/>
+<text x="62" y="295.0" text-anchor="end">0.5</text>
+<line class="grid" x1="72" x2="696" y1="236.0" y2="236.0"/>
+<text x="62" y="240.0" text-anchor="end">1</text>
+<line class="grid" x1="72" x2="696" y1="181.0" y2="181.0"/>
+<text x="62" y="185.0" text-anchor="end">1.5</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">2</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,328.4 228.0,307.7 332.0,258.1 436.0,325.7 540.0,299.8 644.0,242.3"/>
+<polyline class="line l2" points="124.0,326.2 228.0,303.3 332.0,251.0 436.0,324.0 540.0,299.0 644.0,180.2"/>
+<rect class="mark f1" x="119.0" y="323.4" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="302.7" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="253.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="320.7" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="294.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="237.3" width="10" height="10" rx="1"/>
+<circle class="mark f2" cx="124.0" cy="326.2" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="303.3" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="251.0" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="324.0" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="299.0" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="180.1" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="180.2" r="5.5"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+简化损耗模型〔理论计算〕：0.160256 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.1804 W" data-tip="12 V / 0.5 A
+简化损耗模型〔理论计算〕：0.160256 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.1804 W"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+简化损耗模型〔理论计算〕：0.348252 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.3885 W" data-tip="12 V / 1.5 A
+简化损耗模型〔理论计算〕：0.348252 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.3885 W"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+简化损耗模型〔理论计算〕：0.79896 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.864 W" data-tip="12 V / 3.0 A
+简化损耗模型〔理论计算〕：0.79896 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.864 W"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+简化损耗模型〔理论计算〕：0.184256 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.1998 W" data-tip="24 V / 0.5 A
+简化损耗模型〔理论计算〕：0.184256 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.1998 W"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+简化损耗模型〔理论计算〕：0.42024 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.4269 W" data-tip="24 V / 1.5 A
+简化损耗模型〔理论计算〕：0.42024 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.4269 W"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+简化损耗模型〔理论计算〕：0.943008 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：1.5078、1.5072 W" data-tip="24 V / 3.0 A
+简化损耗模型〔理论计算〕：0.943008 W
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：1.5078、1.5072 W"/>
+</svg>
+</div><div class="scroll" data-metric="loss"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="损耗：相对基准的偏差">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">损耗：相对基准的偏差</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">相对 简化损耗模型〔理论计算〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="272.7" y2="272.7"/>
+<text x="62" y="276.7" text-anchor="end">20</text>
+<line class="grid" x1="72" x2="696" y1="199.3" y2="199.3"/>
+<text x="62" y="203.3" text-anchor="end">40</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">60</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,299.9 228.0,303.6 332.0,316.2 436.0,315.1 540.0,340.2 644.0,126.5"/>
+<rect class="mark f1" x="119.0" y="294.9" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="298.6" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="311.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="310.1" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="335.2" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="121.4" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="121.6" width="10" height="10" rx="1"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：12.5699 %" data-tip="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：12.5699 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：11.5571 %" data-tip="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：11.5571 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：8.14058 %" data-tip="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：8.14058 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.43609 %" data-tip="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.43609 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：1.58481 %" data-tip="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：1.58481 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：59.8926、59.829 %" data-tip="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：59.8926、59.829 %"/>
+</svg>
+</div><div class="scroll" data-metric="ripple_pct"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="纹波占比：记录值与基准">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">纹波占比：记录值与基准</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">简化损耗模型〔理论计算〕</text>
+<circle class="mark f2" cx="223.0" cy="82.0" r="5.5"/>
+<text x="236.0" y="86">记录值〔MOCK DEMO（虚构演示数据，非实测）〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="291.0" y2="291.0"/>
+<text x="62" y="295.0" text-anchor="end">0.5</text>
+<line class="grid" x1="72" x2="696" y1="236.0" y2="236.0"/>
+<text x="62" y="240.0" text-anchor="end">1</text>
+<line class="grid" x1="72" x2="696" y1="181.0" y2="181.0"/>
+<text x="62" y="185.0" text-anchor="end">1.5</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">2</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,313.0 228.0,313.0 332.0,313.0 436.0,301.3 540.0,301.3 644.0,301.3"/>
+<polyline class="line l2" points="124.0,310.2 228.0,308.7 332.0,309.9 436.0,294.4 540.0,294.5 644.0,219.7"/>
+<rect class="mark f1" x="119.0" y="308.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="308.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="308.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="296.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="296.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="296.3" width="10" height="10" rx="1"/>
+<circle class="mark f2" cx="124.0" cy="310.2" r="5.5"/>
+<circle class="mark f2" cx="228.0" cy="308.7" r="5.5"/>
+<circle class="mark f2" cx="332.0" cy="309.9" r="5.5"/>
+<circle class="mark f2" cx="436.0" cy="294.4" r="5.5"/>
+<circle class="mark f2" cx="540.0" cy="294.5" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="165.4" r="5.5"/>
+<circle class="mark f2" cx="644.0" cy="274.0" r="5.5"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+简化损耗模型〔理论计算〕：0.299622 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.325479 %" data-tip="12 V / 0.5 A
+简化损耗模型〔理论计算〕：0.299622 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.325479 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+简化损耗模型〔理论计算〕：0.299622 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.339017 %" data-tip="12 V / 1.5 A
+简化损耗模型〔理论计算〕：0.299622 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.339017 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+简化损耗模型〔理论计算〕：0.299622 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.327869 %" data-tip="12 V / 3.0 A
+简化损耗模型〔理论计算〕：0.299622 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.327869 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+简化损耗模型〔理论计算〕：0.406628 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.469314 %" data-tip="24 V / 0.5 A
+简化损耗模型〔理论计算〕：0.406628 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.469314 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+简化损耗模型〔理论计算〕：0.406628 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.468281 %" data-tip="24 V / 1.5 A
+简化损耗模型〔理论计算〕：0.406628 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：0.468281 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+简化损耗模型〔理论计算〕：0.406628 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：1.64158、0.654952 %" data-tip="24 V / 3.0 A
+简化损耗模型〔理论计算〕：0.406628 %
+记录值〔MOCK DEMO（虚构演示数据，非实测）〕：1.64158、0.654952 %"/>
+</svg>
+</div><div class="scroll" data-metric="ripple_pct"><svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="0 0 720 398" width="720" height="398" style="min-width:720px" role="group" aria-label="纹波占比：相对基准的偏差">
+<rect class="bg" width="720" height="398"/>
+<text class="title" x="20" y="28">纹波占比：相对基准的偏差</text>
+<text x="20" y="46">数据来源：MOCK DEMO（虚构演示数据，非实测）。横轴为测试计划中的工况顺序；连线仅作视觉引导，同一工况有多条记</text>
+<text x="20" y="64">录时取平均</text>
+<rect class="mark f1" x="22.0" y="77.0" width="10" height="10" rx="1"/>
+<text x="40.0" y="86">相对 简化损耗模型〔理论计算〕</text>
+<text x="62" y="114" text-anchor="end">%</text>
+<line class="axis" x1="72" x2="696" y1="346.0" y2="346.0"/>
+<text x="62" y="350.0" text-anchor="end">0</text>
+<line class="grid" x1="72" x2="696" y1="291.0" y2="291.0"/>
+<text x="62" y="295.0" text-anchor="end">100</text>
+<line class="grid" x1="72" x2="696" y1="236.0" y2="236.0"/>
+<text x="62" y="240.0" text-anchor="end">200</text>
+<line class="grid" x1="72" x2="696" y1="181.0" y2="181.0"/>
+<text x="62" y="185.0" text-anchor="end">300</text>
+<line class="grid" x1="72" x2="696" y1="126.0" y2="126.0"/>
+<text x="62" y="130.0" text-anchor="end">400</text>
+<text x="124.0" y="366" text-anchor="middle">12 V / 0.5 A</text>
+<text x="228.0" y="366" text-anchor="middle">12 V / 1.5 A</text>
+<text x="332.0" y="366" text-anchor="middle">12 V / 3.0 A</text>
+<text x="436.0" y="366" text-anchor="middle">24 V / 0.5 A</text>
+<text x="540.0" y="366" text-anchor="middle">24 V / 1.5 A</text>
+<text x="644.0" y="366" text-anchor="middle">24 V / 3.0 A</text>
+<polyline class="line l1" points="124.0,341.3 228.0,338.8 332.0,340.8 436.0,337.5 540.0,337.7 644.0,245.7"/>
+<rect class="mark f1" x="119.0" y="336.3" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="223.0" y="333.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="327.0" y="335.8" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="431.0" y="332.5" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="535.0" y="332.7" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="174.0" width="10" height="10" rx="1"/>
+<rect class="mark f1" x="639.0" y="307.4" width="10" height="10" rx="1"/>
+<rect class="band" x="72.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.62995 %" data-tip="12 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：8.62995 %"/>
+<rect class="band" x="176.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：13.1483 %" data-tip="12 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：13.1483 %"/>
+<rect class="band" x="280.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：9.4275 %" data-tip="12 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：9.4275 %"/>
+<rect class="band" x="384.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：15.4161 %" data-tip="24 V / 0.5 A
+相对 简化损耗模型〔理论计算〕：15.4161 %"/>
+<rect class="band" x="488.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：15.162 %" data-tip="24 V / 1.5 A
+相对 简化损耗模型〔理论计算〕：15.162 %"/>
+<rect class="band" x="592.0" y="126" width="104.0" height="220" tabindex="0" role="img" aria-label="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：303.706、61.0691 %" data-tip="24 V / 3.0 A
+相对 简化损耗模型〔理论计算〕：303.706、61.0691 %"/>
+</svg>
+</div><h3>读数与派生值</h3><div class="scroll"><table><thead><tr><th scope="col"><button type="button">记录</button></th><th scope="col"><button type="button">工况</button></th><th scope="col" class=num><button type="button">输入电压 (V)</button></th><th scope="col" class=num><button type="button">输入电流 (A)</button></th><th scope="col" class=num><button type="button">输出电压 (V)</button></th><th scope="col" class=num><button type="button">输出电流 (A)</button></th><th scope="col" class=num><button type="button">输出纹波峰峰值 (mV)</button></th><th scope="col" class=num><button type="button">温升 (°C)</button></th><th scope="col" class=num><button type="button">死区时间 (ns)</button></th><th scope="col" class=num><button type="button">效率 (%)</button></th><th scope="col" class=num><button type="button">损耗 (W)</button></th><th scope="col" class=num><button type="button">纹波占比 (%)</button></th></tr></thead><tbody><tr><td>2026-01-15_demo-buck_vin12-io0p5_001</td><td>12 V / 0.5 A</td><td class="num" data-value="12.0">12</td><td class="num" data-value="0.2237">0.2237</td><td class="num" data-value="5.008">5.008</td><td class="num" data-value="0.5">0.5</td><td class="num" data-value="16.3">16.3</td><td class="num" data-value="4.5">4.5</td><td class="num" data-value="40.0">40</td><td class="num" data-value="93.27969006109372">93.2797</td><td class="num" data-value="0.18040000000000012">0.1804</td><td class="num" data-value="0.3254792332268371">0.325479</td></tr><tr><td>2026-01-15_demo-buck_vin12-io1p5_001</td><td>12 V / 1.5 A</td><td class="num" data-value="12.0">12</td><td class="num" data-value="0.6555">0.6555</td><td class="num" data-value="4.985">4.985</td><td class="num" data-value="1.5">1.5</td><td class="num" data-value="16.9">16.9</td><td class="num" data-value="9.7">9.7</td><td class="num" data-value="40.0">40</td><td class="num" data-value="95.0610221205187">95.061</td><td class="num" data-value="0.38849999999999874">0.3885</td><td class="num" data-value="0.3390170511534603">0.339017</td></tr><tr><td>2026-01-15_demo-buck_vin12-io3p0_001</td><td>12 V / 3.0 A</td><td class="num" data-value="12.0">12</td><td class="num" data-value="1.3225">1.3225</td><td class="num" data-value="5.002">5.002</td><td class="num" data-value="3.0">3</td><td class="num" data-value="16.4">16.4</td><td class="num" data-value="21.6">21.6</td><td class="num" data-value="40.0">40</td><td class="num" data-value="94.55576559546314">94.5558</td><td class="num" data-value="0.8640000000000008">0.864</td><td class="num" data-value="0.32786885245901637">0.327869</td></tr><tr><td>2026-01-15_demo-buck_vin24-io0p5_001</td><td>24 V / 0.5 A</td><td class="num" data-value="24.0">24</td><td class="num" data-value="0.1122">0.1122</td><td class="num" data-value="4.986">4.986</td><td class="num" data-value="0.5">0.5</td><td class="num" data-value="23.4">23.4</td><td class="num" data-value="5.0">5</td><td class="num" data-value="40.0">40</td><td class="num" data-value="92.58021390374331">92.5802</td><td class="num" data-value="0.1998000000000002">0.1998</td><td class="num" data-value="0.4693140794223827">0.469314</td></tr><tr><td>2026-01-15_demo-buck_vin24-io1p5_001</td><td>24 V / 1.5 A</td><td class="num" data-value="24.0">24</td><td class="num" data-value="0.3301">0.3301</td><td class="num" data-value="4.997">4.997</td><td class="num" data-value="1.5">1.5</td><td class="num" data-value="23.4">23.4</td><td class="num" data-value="10.7">10.7</td><td class="num" data-value="40.0">40</td><td class="num" data-value="94.61148136928203">94.6115</td><td class="num" data-value="0.42689999999999984">0.4269</td><td class="num" data-value="0.4682809685811486">0.468281</td></tr><tr><td>2026-01-15_demo-buck_vin24-io3p0_001</td><td>24 V / 3.0 A</td><td class="num" data-value="24.0">24</td><td class="num" data-value="0.6857">0.6857</td><td class="num" data-value="4.983">4.983</td><td class="num" data-value="3.0">3</td><td class="num" data-value="81.8">81.8</td><td class="num" data-value="37.7">37.7</td><td class="num" data-value="40.0">40</td><td class="num" data-value="90.8378299547907">90.8378</td><td class="num" data-value="1.5078000000000031">1.5078</td><td class="num" data-value="1.6415813766807144">1.64158</td></tr><tr><td>2026-01-15_demo-buck_vin24-io3p0_002</td><td>24 V / 3.0 A</td><td class="num" data-value="24.0">24</td><td class="num" data-value="0.6888">0.6888</td><td class="num" data-value="5.008">5.008</td><td class="num" data-value="3.0">3</td><td class="num" data-value="32.8">32.8</td><td class="num" data-value="37.7">37.7</td><td class="num" data-value="40.0">40</td><td class="num" data-value="90.88269454123115">90.8827</td><td class="num" data-value="1.5071999999999974">1.5072</td><td class="num" data-value="0.6549520766773163">0.654952</td></tr></tbody></table></div><h3>与基准的偏差（MOCK DEMO（虚构演示数据，非实测））</h3><div class="scroll"><table><thead><tr><th scope="col"><button type="button">工况</button></th><th scope="col"><button type="button">量</button></th><th scope="col"><button type="button">基准</button></th><th scope="col" class=num><button type="button">记录值</button></th><th scope="col" class=num><button type="button">基准值</button></th><th scope="col" class=num><button type="button">偏差</button></th><th scope="col" class=num><button type="button">偏差 %</button></th><th scope="col"><button type="button">备注</button></th><th scope="col"><button type="button">记录</button></th></tr></thead><tbody><tr data-metric="Iin" data-baseline="theory"><td>12 V / 0.5 A</td><td>输入电流 (A)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.2237">0.2237</td><td class="num" data-value="0.221688">0.221688</td><td class="num" data-value="0.0020120000000000138">+0.002012</td><td class="num" data-value="0.9075818267114205">+0.9076</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="Vout" data-baseline="theory"><td>12 V / 0.5 A</td><td>输出电压 (V)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="5.008">5.008</td><td class="num" data-value="5.0">5</td><td class="num" data-value="0.008000000000000007">+0.008</td><td class="num" data-value="0.16000000000000014">+0.16</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="Vpp" data-baseline="theory"><td>12 V / 0.5 A</td><td>输出纹波峰峰值 (mV)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="16.3">16.3</td><td class="num" data-value="14.9811">14.9811</td><td class="num" data-value="1.318900000000001">+1.319</td><td class="num" data-value="8.803759403515103">+8.804</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="Vpp" data-baseline="sim"><td>12 V / 0.5 A</td><td>输出纹波峰峰值 (mV)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="16.3">16.3</td><td class="num" data-value="16.78">16.78</td><td class="num" data-value="-0.4800000000000004">-0.48</td><td class="num" data-value="-2.860548271752088">-2.861</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="dT" data-baseline="theory"><td>12 V / 0.5 A</td><td>温升 (°C)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="4.5">4.5</td><td class="num" data-value="4.00625">4.00625</td><td class="num" data-value="0.49375000000000036">+0.4938</td><td class="num" data-value="12.324492979719198">+12.32</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="efficiency" data-baseline="theory"><td>12 V / 0.5 A</td><td>效率 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="93.27969006109372">93.2797</td><td class="num" data-value="93.97591810712954">93.9759</td><td class="num" data-value="-0.6962280460358272">-0.6962</td><td class="num" data-value="-0.7408579347340342">-0.7409</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="efficiency" data-baseline="sim"><td>12 V / 0.5 A</td><td>效率 (%)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="93.27969006109372">93.2797</td><td class="num" data-value="93.28">93.28</td><td class="num" data-value="-0.0003099389062839464">-0.0003099</td><td class="num" data-value="-0.00033226726659942794">-0.0003323</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="loss" data-baseline="theory"><td>12 V / 0.5 A</td><td>损耗 (W)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.18040000000000012">0.1804</td><td class="num" data-value="0.16025599999999995">0.160256</td><td class="num" data-value="0.020144000000000162">+0.02014</td><td class="num" data-value="12.569888178913843">+12.57</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="ripple_pct" data-baseline="theory"><td>12 V / 0.5 A</td><td>纹波占比 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.3254792332268371">0.325479</td><td class="num" data-value="0.299622">0.299622</td><td class="num" data-value="0.025857233226837084">+0.02586</td><td class="num" data-value="8.62995148114527">+8.63</td><td>—</td><td>2026-01-15_demo-buck_vin12-io0p5_001</td></tr><tr data-metric="Iin" data-baseline="theory"><td>12 V / 1.5 A</td><td>输入电流 (A)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.6555">0.6555</td><td class="num" data-value="0.654021">0.654021</td><td class="num" data-value="0.001479000000000008">+0.001479</td><td class="num" data-value="0.22613952762984801">+0.2261</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="Vout" data-baseline="theory"><td>12 V / 1.5 A</td><td>输出电压 (V)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="4.985">4.985</td><td class="num" data-value="5.0">5</td><td class="num" data-value="-0.01499999999999968">-0.015</td><td class="num" data-value="-0.2999999999999936">-0.3</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="Vpp" data-baseline="theory"><td>12 V / 1.5 A</td><td>输出纹波峰峰值 (mV)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="16.9">16.9</td><td class="num" data-value="14.9811">14.9811</td><td class="num" data-value="1.918899999999999">+1.919</td><td class="num" data-value="12.808805761926687">+12.81</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="Vpp" data-baseline="sim"><td>12 V / 1.5 A</td><td>输出纹波峰峰值 (mV)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="16.9">16.9</td><td class="num" data-value="16.78">16.78</td><td class="num" data-value="0.11999999999999744">+0.12</td><td class="num" data-value="0.7151370679380061">+0.7151</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="dT" data-baseline="theory"><td>12 V / 1.5 A</td><td>温升 (°C)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="9.7">9.7</td><td class="num" data-value="8.70625">8.70625</td><td class="num" data-value="0.9937499999999986">+0.9937</td><td class="num" data-value="11.414213926776725">+11.41</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="efficiency" data-baseline="theory"><td>12 V / 1.5 A</td><td>效率 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="95.0610221205187">95.061</td><td class="num" data-value="95.56268070902922">95.5627</td><td class="num" data-value="-0.5016585885105229">-0.5017</td><td class="num" data-value="-0.5249524027459851">-0.525</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="efficiency" data-baseline="sim"><td>12 V / 1.5 A</td><td>效率 (%)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="95.0610221205187">95.061</td><td class="num" data-value="94.66">94.66</td><td class="num" data-value="0.4010221205187037">+0.401</td><td class="num" data-value="0.4236447501782207">+0.4236</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="loss" data-baseline="theory"><td>12 V / 1.5 A</td><td>损耗 (W)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.38849999999999874">0.3885</td><td class="num" data-value="0.34825199999999956">0.348252</td><td class="num" data-value="0.04024799999999917">+0.04025</td><td class="num" data-value="11.557148271940786">+11.56</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="ripple_pct" data-baseline="theory"><td>12 V / 1.5 A</td><td>纹波占比 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.3390170511534603">0.339017</td><td class="num" data-value="0.299622">0.299622</td><td class="num" data-value="0.039395051153460314">+0.0394</td><td class="num" data-value="13.148250513467074">+13.15</td><td>—</td><td>2026-01-15_demo-buck_vin12-io1p5_001</td></tr><tr data-metric="Iin" data-baseline="theory"><td>12 V / 3.0 A</td><td>输入电流 (A)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="1.3225">1.3225</td><td class="num" data-value="1.31658">1.31658</td><td class="num" data-value="0.005919999999999925">+0.00592</td><td class="num" data-value="0.4496498503698921">+0.4496</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="Vout" data-baseline="theory"><td>12 V / 3.0 A</td><td>输出电压 (V)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="5.002">5.002</td><td class="num" data-value="5.0">5</td><td class="num" data-value="0.0019999999999997797">+0.002</td><td class="num" data-value="0.039999999999995595">+0.04</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="Vpp" data-baseline="theory"><td>12 V / 3.0 A</td><td>输出纹波峰峰值 (mV)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="16.4">16.4</td><td class="num" data-value="14.9811">14.9811</td><td class="num" data-value="1.418899999999999">+1.419</td><td class="num" data-value="9.471267129917022">+9.471</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="Vpp" data-baseline="sim"><td>12 V / 3.0 A</td><td>输出纹波峰峰值 (mV)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="16.4">16.4</td><td class="num" data-value="16.78">16.78</td><td class="num" data-value="-0.38000000000000256">-0.38</td><td class="num" data-value="-2.264600715137083">-2.265</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="dT" data-baseline="theory"><td>12 V / 3.0 A</td><td>温升 (°C)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="21.6">21.6</td><td class="num" data-value="19.975">19.975</td><td class="num" data-value="1.625">+1.625</td><td class="num" data-value="8.1351689612015">+8.135</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="efficiency" data-baseline="theory"><td>12 V / 3.0 A</td><td>效率 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="94.55576559546314">94.5558</td><td class="num" data-value="94.94295827067097">94.943</td><td class="num" data-value="-0.3871926752078281">-0.3872</td><td class="num" data-value="-0.40781610586009787">-0.4078</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="efficiency" data-baseline="sim"><td>12 V / 3.0 A</td><td>效率 (%)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="94.55576559546314">94.5558</td><td class="num" data-value="93.74">93.74</td><td class="num" data-value="0.815765595463148">+0.8158</td><td class="num" data-value="0.870242794392093">+0.8702</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="loss" data-baseline="theory"><td>12 V / 3.0 A</td><td>损耗 (W)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.8640000000000008">0.864</td><td class="num" data-value="0.798960000000001">0.79896</td><td class="num" data-value="0.06503999999999976">+0.06504</td><td class="num" data-value="8.14058275758482">+8.141</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="ripple_pct" data-baseline="theory"><td>12 V / 3.0 A</td><td>纹波占比 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.32786885245901637">0.327869</td><td class="num" data-value="0.299622">0.299622</td><td class="num" data-value="0.02824685245901637">+0.02825</td><td class="num" data-value="9.427496131464435">+9.427</td><td>—</td><td>2026-01-15_demo-buck_vin12-io3p0_001</td></tr><tr data-metric="Iin" data-baseline="theory"><td>24 V / 0.5 A</td><td>输入电流 (A)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.1122">0.1122</td><td class="num" data-value="0.111844">0.111844</td><td class="num" data-value="0.0003559999999999952">+0.000356</td><td class="num" data-value="0.3183004899681657">+0.3183</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="Vout" data-baseline="theory"><td>24 V / 0.5 A</td><td>输出电压 (V)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="4.986">4.986</td><td class="num" data-value="5.0">5</td><td class="num" data-value="-0.014000000000000234">-0.014</td><td class="num" data-value="-0.2800000000000047">-0.28</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="Vpp" data-baseline="theory"><td>24 V / 0.5 A</td><td>输出纹波峰峰值 (mV)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="23.4">23.4</td><td class="num" data-value="20.3314">20.3314</td><td class="num" data-value="3.0686">+3.069</td><td class="num" data-value="15.092910473454854">+15.09</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="Vpp" data-baseline="sim"><td>24 V / 0.5 A</td><td>输出纹波峰峰值 (mV)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="23.4">23.4</td><td class="num" data-value="22.77">22.77</td><td class="num" data-value="0.629999999999999">+0.63</td><td class="num" data-value="2.766798418972328">+2.767</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="dT" data-baseline="theory"><td>24 V / 0.5 A</td><td>温升 (°C)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="5.0">5</td><td class="num" data-value="4.60625">4.60625</td><td class="num" data-value="0.3937499999999998">+0.3937</td><td class="num" data-value="8.548168249660783">+8.548</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="efficiency" data-baseline="theory"><td>24 V / 0.5 A</td><td>效率 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="92.58021390374331">92.5802</td><td class="num" data-value="93.13567707401977">93.1357</td><td class="num" data-value="-0.5554631702764539">-0.5555</td><td class="num" data-value="-0.5964021390374372">-0.5964</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="efficiency" data-baseline="sim"><td>24 V / 0.5 A</td><td>效率 (%)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="92.58021390374331">92.5802</td><td class="num" data-value="92.44">92.44</td><td class="num" data-value="0.14021390374331588">+0.1402</td><td class="num" data-value="0.15168098630821708">+0.1517</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="loss" data-baseline="theory"><td>24 V / 0.5 A</td><td>损耗 (W)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.1998000000000002">0.1998</td><td class="num" data-value="0.18425599999999998">0.184256</td><td class="num" data-value="0.015544000000000224">+0.01554</td><td class="num" data-value="8.43608891976393">+8.436</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="ripple_pct" data-baseline="theory"><td>24 V / 0.5 A</td><td>纹波占比 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.4693140794223827">0.469314</td><td class="num" data-value="0.40662800000000004">0.406628</td><td class="num" data-value="0.06268607942238263">+0.06269</td><td class="num" data-value="15.416075484812316">+15.42</td><td>—</td><td>2026-01-15_demo-buck_vin24-io0p5_001</td></tr><tr data-metric="Iin" data-baseline="theory"><td>24 V / 1.5 A</td><td>输入电流 (A)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.3301">0.3301</td><td class="num" data-value="0.33001">0.33001</td><td class="num" data-value="8.999999999997899e-05">+9e-05</td><td class="num" data-value="0.02727190085148298">+0.02727</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="Vout" data-baseline="theory"><td>24 V / 1.5 A</td><td>输出电压 (V)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="4.997">4.997</td><td class="num" data-value="5.0">5</td><td class="num" data-value="-0.0030000000000001137">-0.003</td><td class="num" data-value="-0.060000000000002274">-0.06</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="Vpp" data-baseline="theory"><td>24 V / 1.5 A</td><td>输出纹波峰峰值 (mV)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="23.4">23.4</td><td class="num" data-value="20.3314">20.3314</td><td class="num" data-value="3.0686">+3.069</td><td class="num" data-value="15.092910473454854">+15.09</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="Vpp" data-baseline="sim"><td>24 V / 1.5 A</td><td>输出纹波峰峰值 (mV)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="23.4">23.4</td><td class="num" data-value="22.77">22.77</td><td class="num" data-value="0.629999999999999">+0.63</td><td class="num" data-value="2.766798418972328">+2.767</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="dT" data-baseline="theory"><td>24 V / 1.5 A</td><td>温升 (°C)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="10.7">10.7</td><td class="num" data-value="10.5062">10.5062</td><td class="num" data-value="0.19379999999999953">+0.1938</td><td class="num" data-value="1.844625078525057">+1.845</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="efficiency" data-baseline="theory"><td>24 V / 1.5 A</td><td>效率 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="94.61148136928203">94.6115</td><td class="num" data-value="94.69410017878246">94.6941</td><td class="num" data-value="-0.08261880950043121">-0.08262</td><td class="num" data-value="-0.08724810663435938">-0.08725</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="efficiency" data-baseline="sim"><td>24 V / 1.5 A</td><td>效率 (%)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="94.61148136928203">94.6115</td><td class="num" data-value="93.79">93.79</td><td class="num" data-value="0.8214813692820258">+0.8215</td><td class="num" data-value="0.8758730880499261">+0.8759</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="loss" data-baseline="theory"><td>24 V / 1.5 A</td><td>损耗 (W)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.42689999999999984">0.4269</td><td class="num" data-value="0.4202400000000006">0.42024</td><td class="num" data-value="0.006659999999999222">+0.00666</td><td class="num" data-value="1.5848086807536674">+1.585</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="ripple_pct" data-baseline="theory"><td>24 V / 1.5 A</td><td>纹波占比 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.4682809685811486">0.468281</td><td class="num" data-value="0.40662800000000004">0.406628</td><td class="num" data-value="0.06165296858114855">+0.06165</td><td class="num" data-value="15.162007678061654">+15.16</td><td>—</td><td>2026-01-15_demo-buck_vin24-io1p5_001</td></tr><tr data-metric="Iin" data-baseline="theory"><td>24 V / 3.0 A</td><td>输入电流 (A)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.6857">0.6857</td><td class="num" data-value="0.664292">0.664292</td><td class="num" data-value="0.021407999999999983">+0.02141</td><td class="num" data-value="3.2226791832507367">+3.223</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="Vout" data-baseline="theory"><td>24 V / 3.0 A</td><td>输出电压 (V)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="4.983">4.983</td><td class="num" data-value="5.0">5</td><td class="num" data-value="-0.017000000000000348">-0.017</td><td class="num" data-value="-0.34000000000000696">-0.34</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="Vpp" data-baseline="theory"><td>24 V / 3.0 A</td><td>输出纹波峰峰值 (mV)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="81.8">81.8</td><td class="num" data-value="20.3314">20.3314</td><td class="num" data-value="61.468599999999995">+61.47</td><td class="num" data-value="302.3333366123336">+302.3</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="Vpp" data-baseline="sim"><td>24 V / 3.0 A</td><td>输出纹波峰峰值 (mV)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="81.8">81.8</td><td class="num" data-value="22.77">22.77</td><td class="num" data-value="59.03">+59.03</td><td class="num" data-value="259.2446201141853">+259.2</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="dT" data-baseline="theory"><td>24 V / 3.0 A</td><td>温升 (°C)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="37.7">37.7</td><td class="num" data-value="23.575">23.575</td><td class="num" data-value="14.125000000000004">+14.13</td><td class="num" data-value="59.91516436903501">+59.92</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="efficiency" data-baseline="theory"><td>24 V / 3.0 A</td><td>效率 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="90.8378299547907">90.8378</td><td class="num" data-value="94.08513123746786">94.0851</td><td class="num" data-value="-3.2473012826771566">-3.247</td><td class="num" data-value="-3.4514500218754773">-3.451</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="efficiency" data-baseline="sim"><td>24 V / 3.0 A</td><td>效率 (%)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="90.8378299547907">90.8378</td><td class="num" data-value="92.89">92.89</td><td class="num" data-value="-2.0521700452092944">-2.052</td><td class="num" data-value="-2.2092475457092196">-2.209</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="loss" data-baseline="theory"><td>24 V / 3.0 A</td><td>损耗 (W)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="1.5078000000000031">1.5078</td><td class="num" data-value="0.943007999999999">0.943008</td><td class="num" data-value="0.5647920000000042">+0.5648</td><td class="num" data-value="59.89259900234195">+59.89</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="ripple_pct" data-baseline="theory"><td>24 V / 3.0 A</td><td>纹波占比 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="1.6415813766807144">1.64158</td><td class="num" data-value="0.40662800000000004">0.406628</td><td class="num" data-value="1.2349533766807144">+1.235</td><td class="num" data-value="303.7059367974449">+303.7</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_001</td></tr><tr data-metric="Iin" data-baseline="theory"><td>24 V / 3.0 A</td><td>输入电流 (A)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.6888">0.6888</td><td class="num" data-value="0.664292">0.664292</td><td class="num" data-value="0.024507999999999974">+0.02451</td><td class="num" data-value="3.6893414341885764">+3.689</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="Vout" data-baseline="theory"><td>24 V / 3.0 A</td><td>输出电压 (V)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="5.008">5.008</td><td class="num" data-value="5.0">5</td><td class="num" data-value="0.008000000000000007">+0.008</td><td class="num" data-value="0.16000000000000014">+0.16</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="Vpp" data-baseline="theory"><td>24 V / 3.0 A</td><td>输出纹波峰峰值 (mV)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="32.8">32.8</td><td class="num" data-value="20.3314">20.3314</td><td class="num" data-value="12.468599999999999">+12.47</td><td class="num" data-value="61.326814680740135">+61.33</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="Vpp" data-baseline="sim"><td>24 V / 3.0 A</td><td>输出纹波峰峰值 (mV)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="32.8">32.8</td><td class="num" data-value="22.77">22.77</td><td class="num" data-value="10.029999999999998">+10.03</td><td class="num" data-value="44.04918752744839">+44.05</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="dT" data-baseline="theory"><td>24 V / 3.0 A</td><td>温升 (°C)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="37.7">37.7</td><td class="num" data-value="23.575">23.575</td><td class="num" data-value="14.125000000000004">+14.13</td><td class="num" data-value="59.91516436903501">+59.92</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="efficiency" data-baseline="theory"><td>24 V / 3.0 A</td><td>效率 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="90.88269454123115">90.8827</td><td class="num" data-value="94.08513123746786">94.0851</td><td class="num" data-value="-3.202436696236717">-3.202</td><td class="num" data-value="-3.4037649245063695">-3.404</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="efficiency" data-baseline="sim"><td>24 V / 3.0 A</td><td>效率 (%)</td><td>虚构仿真曲线〔MOCK DEMO（虚构演示数据，非实测）〕</td><td class="num" data-value="90.88269454123115">90.8827</td><td class="num" data-value="92.89">92.89</td><td class="num" data-value="-2.0073054587688546">-2.007</td><td class="num" data-value="-2.160948927515184">-2.161</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="loss" data-baseline="theory"><td>24 V / 3.0 A</td><td>损耗 (W)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="1.5071999999999974">1.5072</td><td class="num" data-value="0.943007999999999">0.943008</td><td class="num" data-value="0.5641919999999985">+0.5642</td><td class="num" data-value="59.828972818894336">+59.83</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr><tr data-metric="ripple_pct" data-baseline="theory"><td>24 V / 3.0 A</td><td>纹波占比 (%)</td><td>简化损耗模型〔理论计算〕</td><td class="num" data-value="0.6549520766773163">0.654952</td><td class="num" data-value="0.40662800000000004">0.406628</td><td class="num" data-value="0.2483240766773162">+0.2483</td><td class="num" data-value="61.069104114157454">+61.07</td><td>—</td><td>2026-01-15_demo-buck_vin24-io3p0_002</td></tr></tbody></table></div><h3>记录明细（MOCK DEMO（虚构演示数据，非实测））</h3><article class="record"><h4>2026-01-15_demo-buck_vin12-io0p5_001</h4><p>数据来源：MOCK DEMO（虚构演示数据，非实测）</p><p>工况：12 V / 0.5 A</p><p>测试日期：2026-01-15（归档于 2026-12-27T02:20:27+08:00）</p><p>样机编号：DEMO-01</p><p>仪器：虚构示波器、虚构电子负载</p><p>探头接地方式：接地弹簧</p><p>标签：常温</p><div class="images"><figure><a href="../archive/2026-01-15_demo-buck_vin12-io0p5_001_img01.png"><img src="../archive/2026-01-15_demo-buck_vin12-io0p5_001_img01.png" alt="MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin12-io0p5_001_img01.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin12-io0p5_001_img01.png</figcaption></figure></div></article><article class="record"><h4>2026-01-15_demo-buck_vin12-io1p5_001</h4><p>数据来源：MOCK DEMO（虚构演示数据，非实测）</p><p>工况：12 V / 1.5 A</p><p>测试日期：2026-01-15（归档于 2026-12-27T02:20:27+08:00）</p><p>样机编号：DEMO-01</p><p>仪器：虚构示波器、虚构电子负载</p><p>探头接地方式：接地弹簧</p><p>标签：常温</p><div class="images"><figure><a href="../archive/2026-01-15_demo-buck_vin12-io1p5_001_img01.png"><img src="../archive/2026-01-15_demo-buck_vin12-io1p5_001_img01.png" alt="MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin12-io1p5_001_img01.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin12-io1p5_001_img01.png</figcaption></figure></div></article><article class="record"><h4>2026-01-15_demo-buck_vin12-io3p0_001</h4><p>数据来源：MOCK DEMO（虚构演示数据，非实测）</p><p>工况：12 V / 3.0 A</p><p>测试日期：2026-01-15（归档于 2026-12-27T02:20:27+08:00）</p><p>样机编号：DEMO-01</p><p>仪器：虚构示波器、虚构电子负载</p><p>探头接地方式：接地弹簧</p><p>标签：常温</p><div class="images"><figure><a href="../archive/2026-01-15_demo-buck_vin12-io3p0_001_img01.png"><img src="../archive/2026-01-15_demo-buck_vin12-io3p0_001_img01.png" alt="MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin12-io3p0_001_img01.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin12-io3p0_001_img01.png</figcaption></figure></div></article><article class="record"><h4>2026-01-15_demo-buck_vin24-io0p5_001</h4><p>数据来源：MOCK DEMO（虚构演示数据，非实测）</p><p>工况：24 V / 0.5 A</p><p>测试日期：2026-01-15（归档于 2026-12-27T02:20:28+08:00）</p><p>样机编号：DEMO-01</p><p>仪器：虚构示波器、虚构电子负载</p><p>探头接地方式：接地弹簧</p><p>标签：常温</p><div class="images"><figure><a href="../archive/2026-01-15_demo-buck_vin24-io0p5_001_img01.png"><img src="../archive/2026-01-15_demo-buck_vin24-io0p5_001_img01.png" alt="MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io0p5_001_img01.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io0p5_001_img01.png</figcaption></figure></div></article><article class="record"><h4>2026-01-15_demo-buck_vin24-io1p5_001</h4><p>数据来源：MOCK DEMO（虚构演示数据，非实测）</p><p>工况：24 V / 1.5 A</p><p>测试日期：2026-01-15（归档于 2026-12-27T02:20:28+08:00）</p><p>样机编号：DEMO-01</p><p>仪器：虚构示波器、虚构电子负载</p><p>探头接地方式：接地弹簧</p><p>标签：常温</p><div class="images"><figure><a href="../archive/2026-01-15_demo-buck_vin24-io1p5_001_img01.png"><img src="../archive/2026-01-15_demo-buck_vin24-io1p5_001_img01.png" alt="MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io1p5_001_img01.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io1p5_001_img01.png</figcaption></figure></div></article><article class="record"><h4>2026-01-15_demo-buck_vin24-io3p0_001</h4><p>数据来源：MOCK DEMO（虚构演示数据，非实测）</p><p>工况：24 V / 3.0 A</p><p>测试日期：2026-01-15（归档于 2026-12-27T02:20:28+08:00）</p><p>样机编号：DEMO-01</p><p>仪器：虚构示波器、虚构电子负载</p><p>探头接地方式：长地线</p><p>标签：常温、异常</p><p>备注：虚构案例：开关沿附近有明显振铃，温升也偏高。</p><p>范围提示：输出纹波峰峰值 = 81.8 mV 超出合理范围 0 ~ 40 mV</p><p>范围提示：纹波占比 = 1.64158 % 超出合理范围 0 ~ 1 %</p><div class="images"><figure><a href="../archive/2026-01-15_demo-buck_vin24-io3p0_001_img01.png"><img src="../archive/2026-01-15_demo-buck_vin24-io3p0_001_img01.png" alt="MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io3p0_001_img01.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io3p0_001_img01.png</figcaption></figure><figure><a href="../archive/2026-01-15_demo-buck_vin24-io3p0_001_img02.png"><img src="../archive/2026-01-15_demo-buck_vin24-io3p0_001_img02.png" alt="MOCK DEMO（虚构演示数据，非实测） · 实物照片 · 2026-01-15_demo-buck_vin24-io3p0_001_img02.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 实物照片 · 2026-01-15_demo-buck_vin24-io3p0_001_img02.png</figcaption></figure></div></article><article class="record"><h4>2026-01-15_demo-buck_vin24-io3p0_002</h4><p>数据来源：MOCK DEMO（虚构演示数据，非实测）</p><p>工况：24 V / 3.0 A</p><p>测试日期：2026-01-15（归档于 2026-12-27T02:20:28+08:00）</p><p>样机编号：DEMO-01</p><p>仪器：虚构示波器、虚构电子负载</p><p>探头接地方式：接地弹簧</p><p>标签：常温、复测</p><p>备注：虚构案例：换用接地弹簧后振铃减小，温升仍偏高。</p><div class="images"><figure><a href="../archive/2026-01-15_demo-buck_vin24-io3p0_002_img01.png"><img src="../archive/2026-01-15_demo-buck_vin24-io3p0_002_img01.png" alt="MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io3p0_002_img01.png" loading="lazy"></a><figcaption>MOCK DEMO（虚构演示数据，非实测） · 示波器/仪器截图 · 2026-01-15_demo-buck_vin24-io3p0_002_img01.png</figcaption></figure></div></article></section><h2>对比基准</h2><p class=muted>偏差 = 记录值 − 基准值；百分比 = 偏差 ÷ |基准值| × 100%。</p><div class="scroll"><table><thead><tr><th scope="col"><button type="button">基准</button></th><th scope="col"><button type="button">类型</button></th><th scope="col"><button type="button">文件</button></th><th scope="col"><button type="button">SHA-256</button></th><th scope="col"><button type="button">说明</button></th></tr></thead><tbody><tr><td>简化损耗模型</td><td>理论计算</td><td>theory.csv</td><td>a91f0b85f4ec</td><td>由 make_mock_inputs.py 中的公式按虚构参数算出</td></tr><tr><td>虚构仿真曲线</td><td>MOCK DEMO（虚构演示数据，非实测）</td><td>sim_mock.csv</td><td>7da4ea3eaaea</td><td>虚构数值，并非仿真器输出</td></tr></tbody></table></div><h2>派生公式</h2><div class="scroll"><table><thead><tr><th scope="col"><button type="button">派生量</button></th><th scope="col"><button type="button">公式</button></th></tr></thead><tbody><tr><td>效率 (%)</td><td><code>(Vout * Iout) / (Vin * Iin) * 100</code></td></tr><tr><td>损耗 (W)</td><td><code>Vin * Iin - Vout * Iout</code></td></tr><tr><td>纹波占比 (%)</td><td><code>Vpp / 1000 / Vout * 100</code></td></tr></tbody></table></div></main><div id="tip" hidden></div><script>
+const pick = {};
+for (const select of document.querySelectorAll('select[data-filter]')) {
+  select.addEventListener('change', () => {
+    pick[select.dataset.filter] = select.value;
+    for (const el of document.querySelectorAll('[data-source],[data-metric],[data-baseline]')) {
+      el.hidden = Object.entries(pick).some(([key, value]) => value && el.dataset[key] && el.dataset[key] !== value);
+    }
+  });
+}
+for (const button of document.querySelectorAll('th button')) {
+  button.addEventListener('click', () => {
+    const th = button.closest('th');
+    const down = th.getAttribute('aria-sort') === 'ascending';
+    for (const other of th.parentNode.children) other.removeAttribute('aria-sort');
+    th.setAttribute('aria-sort', down ? 'descending' : 'ascending');
+    const body = th.closest('table').tBodies[0];
+    const rows = [...body.rows].map(row => {
+      const cell = row.cells[th.cellIndex];
+      return {row, text: cell.textContent, number: cell.dataset.value === undefined ? null : Number(cell.dataset.value)};
+    });
+    const numeric = th.classList.contains('num');
+    rows.sort((a, b) => {
+      if (numeric && (a.number === null || b.number === null)) return (a.number === null) - (b.number === null);
+      const order = numeric ? a.number - b.number : a.text.localeCompare(b.text);
+      return down ? -order : order;
+    });
+    body.append(...rows.map(r => r.row));
+  });
+}
+const tip = document.getElementById('tip');
+function show(el, x, y) {
+  tip.textContent = el.dataset.tip;
+  tip.hidden = false;
+  tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - tip.offsetWidth - 8)) + 'px';
+  tip.style.top = Math.max(8, Math.min(y + 14, innerHeight - tip.offsetHeight - 8)) + 'px';
+}
+for (const el of document.querySelectorAll('[data-tip]')) {
+  el.addEventListener('pointermove', e => show(el, e.clientX, e.clientY));
+  el.addEventListener('pointerleave', () => { tip.hidden = true; });
+  el.addEventListener('focus', () => { const r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
+  el.addEventListener('blur', () => { tip.hidden = true; });
+}
+</script></body></html>

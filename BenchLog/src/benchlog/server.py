@@ -9,6 +9,7 @@ import json
 import re
 import socket
 import sys
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,7 +23,7 @@ from .records import (
     IMAGE_KINDS, MAX_IMAGE_BYTES, MAX_IMAGES, ImageUpload, RecordError, Submission, load_records, parse_reading,
     save_record, values_of,
 )
-from .report import ai_prompt, collect, generate_report
+from .report import SCRIPT_HASH, ai_prompt, collect, generate_report
 
 MAX_BODY = 80 * 1024 * 1024
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
@@ -37,10 +38,18 @@ _FILE_TYPES = {
     ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8",
     ".md": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
 }
-_CSP = (
-    "default-src 'none'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+_CSP_LOCKED = "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+_CSP_APP = (
+    "default-src 'none'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'self'; "
+    + _CSP_LOCKED
 )
+# Files share the origin of the API, so only the script shipped in our own report template may run.
+_CSP_REPORT = (
+    f"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src '{SCRIPT_HASH}'; {_CSP_LOCKED}"
+)
+_CSP_FILE = f"default-src 'none'; style-src 'unsafe-inline'; sandbox; {_CSP_LOCKED}"
+_MAX_PART_HEAD = 8192
+_DISCARD_SECONDS = 5
 
 
 class HttpError(Exception):
@@ -48,6 +57,19 @@ class HttpError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+def _disposition_params(head: bytes) -> dict[str, str]:
+    match = re.search(rb"content-disposition:\s*form-data\s*;([^\r\n]*)", head, re.I)
+    if not match:
+        return {}
+    text = match[1].decode("utf-8", "replace")
+    params = {k: v.replace('\\"', '"') for k, v in re.findall(r'(\w+)="((?:\\"|[^"])*)"', text)}
+    # Browsers never send filename*, but some HTTP libraries do for non-ASCII names.
+    extended = re.search(r"filename\*=utf-8'[^']*'([^;\s]+)", text, re.I)
+    if extended:
+        params["filename"] = unquote(extended[1], errors="replace")
+    return params
 
 
 def parse_multipart(content_type: str, body: bytes) -> list[tuple[str, str | None, bytes]]:
@@ -62,8 +84,7 @@ def parse_multipart(content_type: str, body: bytes) -> list[tuple[str, str | Non
     parts = []
     for section in sections[1:-1]:
         head, separator, content = section.partition(b"\r\n\r\n")
-        disposition = re.search(rb"content-disposition:\s*form-data\s*;([^\r\n]*)", head, re.I)
-        params = dict(re.findall(r'(\w+)="([^"]*)"', disposition[1].decode("utf-8", "replace"))) if disposition else {}
+        params = _disposition_params(head) if len(head) <= _MAX_PART_HEAD else {}
         if not separator or "name" not in params:
             raise HttpError(400, "上传内容格式错误")
         parts.append((params["name"], params.get("filename"), content))
@@ -98,6 +119,12 @@ def submission_from_parts(parts: list[tuple[str, str | None, bytes]]) -> Submiss
 def submission_from_json(payload: Any, images: list[ImageUpload]) -> Submission:
     if not isinstance(payload, dict):
         raise RecordError("记录必须是 JSON 对象")
+    try:
+        json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    except RecursionError as exc:
+        raise RecordError("记录嵌套过深") from exc
+    except UnicodeEncodeError as exc:
+        raise RecordError("记录含不完整的字符（可能是被截断的表情符号），请删除后重试") from exc
     unknown = payload.keys() - {"condition", "source_type", "readings", "tags", "notes", "test_date"}
     if unknown:
         raise RecordError("记录含未知项：" + ", ".join(sorted(unknown)))
@@ -118,7 +145,7 @@ def plan_json(plan: Plan) -> dict[str, Any]:
         "conditions": [{"id": c.id, "label": c.label} for c in plan.conditions],
         "fields": [{
             "key": f.key, "label": f.label, "type": f.type, "unit": f.unit, "required": f.required,
-            "range": range_text(f), "choices": f.choices, "hint": f.hint,
+            "range": range_text(f), "choices": f.choices, "hint": f.hint, "keep": f.keep,
             "may_be_negative": f.low is None or f.low < 0,
         } for f in plan.fields],
         "derived": [{"key": d.key, "label": d.label, "unit": d.unit, "formula": d.formula.text} for d in plan.derived],
@@ -226,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/plan":
             self._json(200, plan_json(server.plan))
         elif path == "/api/records":
-            records, problems = load_records(server.plan, server.workspace)
+            records, problems = load_records(server.plan, server.workspace, verify_images=False)
             records.sort(key=lambda r: r["recorded_at"], reverse=True)
             self._json(200, {"records": records[:20], "total": len(records), "problems": problems})
         elif path == "/api/prompt":
@@ -239,12 +266,16 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(404, "未找到")
 
     def _file(self, relative: str) -> None:
+        # Checked before touching the file system: resolving //host/share would send credentials to that host.
+        if not all(re.fullmatch(r'[^\\:*?"<>|\x00-\x1f]+', part) and part.strip(".") for part in relative.split("/")):
+            raise HttpError(404, "未找到")
         target = (self.server.workspace / relative).resolve()
         roots = (self.server.workspace / "archive", self.server.workspace / "reports")
         content_type = _FILE_TYPES.get(target.suffix.lower())
         if content_type is None or not any(target.is_relative_to(r) for r in roots) or not target.is_file():
             raise HttpError(404, "未找到")
-        self._send(200, content_type, target.read_bytes())
+        csp = _CSP_REPORT if target.suffix.lower() == ".html" else _CSP_FILE
+        self._send(200, content_type, target.read_bytes(), csp)
 
     def _post(self, path: str) -> None:
         server = self.server
@@ -304,18 +335,36 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status: int, data: dict[str, Any]) -> None:
         self._send(status, "application/json; charset=utf-8", json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
-    def _send(self, status: int, content_type: str, body: bytes) -> None:
-        # Closing with unread input makes Windows reset the connection before the client sees the reply.
-        if 0 < self._unread <= 1024 * 1024:
-            self.rfile.read(self._unread)
-        self._unread = 0
+    def _send(self, status: int, content_type: str, body: bytes, csp: str = _CSP_APP) -> None:
+        try:
+            self._write(status, content_type, body, csp)
+            if self._unread:
+                self._discard_upload()
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+
+    def _discard_upload(self) -> None:
+        # The reply is already out. Closing with unread input would make Windows reset the connection and lose it,
+        # so swallow the rest of the upload, but only briefly: the client may never send it.
+        remaining, self._unread = self._unread, 0
+        self.close_connection = True
+        self.connection.shutdown(socket.SHUT_WR)
+        deadline = time.monotonic() + _DISCARD_SECONDS
+        while remaining > 0 and (left := deadline - time.monotonic()) > 0:
+            self.connection.settimeout(left)
+            chunk = self.rfile.read1(min(remaining, 65536))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+
+    def _write(self, status: int, content_type: str, body: bytes, csp: str) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", _CSP)
+        self.send_header("Content-Security-Policy", csp)
         if status == 401:
             self.send_header("WWW-Authenticate", 'Basic realm="BenchLog", charset="UTF-8"')
         self.end_headers()
