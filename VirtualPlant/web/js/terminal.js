@@ -16,7 +16,8 @@ export class ScpiTerminal {
     this.commands = $('scpi-commands');
     const input = $('scpi-input'), beat = $('beat');
     const history = [];
-    let cursor = 0, used = false;
+    let cursor = 0;
+    this.controls = false;
     $('scpi-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const line = input.value.trim();
@@ -24,7 +25,6 @@ export class ScpiTerminal {
       history.push(line);
       cursor = history.length;
       input.value = '';
-      used = true;
       this.execute(line);
     });
     input.addEventListener('keydown', (e) => {
@@ -33,9 +33,10 @@ export class ScpiTerminal {
       cursor = Math.max(0, Math.min(history.length, cursor + (e.key === 'ArrowUp' ? -1 : 1)));
       input.value = history[cursor] ?? '';
     });
-    // 只有在本终端发过命令后才发心跳，不替其他 SCPI 客户端续命。
+    // 只有本终端是输出主控时才发心跳，不替其他 SCPI 客户端续命。
     setInterval(() => {
-      if (beat.checked && used && !this.section.hidden) rpc.call('scpi.execute', { line: 'SYST:HEAR' }).catch(() => {});
+      if (!beat.checked || !this.controls) return;
+      rpc.call('scpi.execute', { line: 'SYST:HEAR' }).then((r) => { this.controls = r.controls; }, () => { this.controls = false; });
     }, 1000);
     this.input = input;
   }
@@ -56,7 +57,8 @@ export class ScpiTerminal {
   async execute(line) {
     appendLine(this.log, '> ' + line, 'sent');
     try {
-      const { reply, error } = await this.rpc.call('scpi.execute', { line });
+      const { reply, error, controls } = await this.rpc.call('scpi.execute', { line });
+      this.controls = controls;
       if (reply !== null) appendLine(this.log, reply);
       if (error) appendLine(this.log, error, 'error');
     } catch (e) {

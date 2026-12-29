@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Any
 
+from ..errors import ConfigError
 from .preset import check_keys, number_or_name
 
 
@@ -13,6 +14,7 @@ class Controller(ABC):
 
     outputs：写入信号表的信号名；gains：数值或参数名，参数变化时由引擎刷新到 self.g。
     reads：运行时读取的信号名。
+    period：固定执行周期（秒）；sync：改为与该频率（Hz）的 PWM 载波同步，每周期执行一次，此时忽略 period。
     """
 
     id: str
@@ -20,6 +22,7 @@ class Controller(ABC):
     reads: list[str]
     gains: dict[str, float | str]
     period: float | str
+    sync: float | str | None = None
 
     def __init__(self) -> None:
         self.g: dict[str, float] = {}
@@ -43,8 +46,10 @@ class PID(Controller):
 
     def __init__(self, raw: dict[str, Any], where: str):
         super().__init__()
-        check_keys(raw, where, {"id", "setpoint", "feedback", "output", "min", "max", "period"},
-                   {"type", "closed_loop", *self.GAINS})
+        check_keys(raw, where, {"id", "setpoint", "feedback", "output", "min", "max"},
+                   {"type", "closed_loop", "period", "sync", *self.GAINS})
+        if ("period" in raw) == ("sync" in raw):
+            raise ConfigError(f"{where} 需要且只能有 period / sync 之一")
         self.id = str(raw["id"])
         self.setpoint, self.feedback, self.output = (str(raw[k]) for k in ("setpoint", "feedback", "output"))
         self.closed_loop = raw.get("closed_loop")
@@ -56,7 +61,10 @@ class PID(Controller):
         self.gains = {k: number_or_name(raw.get(k, d), f"{where}.{k}") for k, d in self.GAINS.items()}
         self.gains["min"] = number_or_name(raw["min"], f"{where}.min")
         self.gains["max"] = number_or_name(raw["max"], f"{where}.max")
-        self.period = number_or_name(raw["period"], f"{where}.period")
+        if "sync" in raw:
+            self.sync, self.period = number_or_name(raw["sync"], f"{where}.sync"), 0.0
+        else:
+            self.period = number_or_name(raw["period"], f"{where}.period")
         self.reset()
 
     def reset(self) -> None:

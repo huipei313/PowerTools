@@ -31,6 +31,13 @@ class App:
         self.ctx = AdapterContext(self.hub, self.rpc, base, host or str(config.get("host", "127.0.0.1")),
                                   web_dir or PROJECT_ROOT / "web")
         self.adapters: list[ProtocolAdapter] = []
+        try:
+            self._assemble(config)
+        except BaseException:
+            self.hub.sim.close()
+            raise
+
+    def _assemble(self, config: dict) -> None:
         register_core(self.rpc, self.hub, lambda: self.adapters)
         if not isinstance(config["protocols"], list):
             raise ConfigError("protocols 应为列表")

@@ -26,6 +26,9 @@ export function measure(buffer, c, from, to) {
   if (isStep) {
     over = Math.max(0, step > 0 ? max - end : end - min) / Math.abs(step);
     under = Math.max(0, step > 0 ? start - min : max - start) / Math.abs(step);
+  } else if (Math.abs(end) < 1e-6 || Math.abs(end) < 1e-3 * (max - min)) {
+    over = NaN;
+    under = NaN;
   } else {
     over = (max - end) / Math.abs(end);
     under = (end - min) / Math.abs(end);

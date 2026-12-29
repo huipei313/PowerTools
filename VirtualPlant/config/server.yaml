@@ -21,6 +21,11 @@ protocols:
     type: scpi
     options: {port: 5025, map: scpi_map.yaml}
 
+  # 调参存档：开启输出、注入故障或改参数后，自动保存参数 + 波形 + 指标，可在网页中对比。
+  - name: recorder
+    type: recorder
+    options: {dir: ../out/records, auto: true, window: 1.0, keep_auto: 50}
+
   # 自定义协议插件示例，改为 enabled: true 即可启用。
   - name: line_tuner
     type: ../examples/protocol_plugin/line_tuner.py:LineTuner

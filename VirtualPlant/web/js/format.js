@@ -24,9 +24,11 @@ export function editText(value, unit) {
 }
 
 export function parseValue(text) {
-  const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([GMkKmuµμnp]?)[^\d]*$/i.exec(text);
+  const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([^\d]*?)\s*$/.exec(text);
   if (!m) return NaN;
-  return Number(m[1]) * (m[2] ? FACTORS[m[2]] ?? NaN : 1);
+  // 词头后只能是可带词头的单位或空，否则 “0.1 kg·m²” 会被当成 0.1k。
+  const prefix = /^([GMkKmuµμnp])(?:V|A|W|F|H|Hz|s|Ω)?$/.exec(m[2]);
+  return Number(m[1]) * (prefix ? FACTORS[prefix[1]] : 1);
 }
 
 export function step125(value, direction) {

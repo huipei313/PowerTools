@@ -136,6 +136,8 @@ def test_params_are_validated_atomically(make_sim):
         sim.set_params({"vref": 6, "vin": 1e9})
     with pytest.raises(UnknownNameError):
         sim.set_params({"vref": 6, "nope": 1})
+    with pytest.raises(ParamRangeError):
+        sim.set_params({"vref": 10**400})
     for bad in (float("nan"), "5", None, True):
         with pytest.raises(ParamValueError):
             sim.set_params({"vref": bad})

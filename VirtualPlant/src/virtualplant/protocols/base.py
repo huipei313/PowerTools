@@ -12,6 +12,16 @@ from ..hub import Hub
 from .rpc import RpcDispatcher
 
 
+FLOAT32_MAX = 3.4028234663852886e38
+
+
+def to_float32(x: float) -> float:
+    """限制到 float32 可表示的有限值，供二进制帧编码使用。"""
+    if x != x:
+        return 0.0
+    return max(-FLOAT32_MAX, min(FLOAT32_MAX, x))
+
+
 @dataclass(slots=True)
 class AdapterContext:
     hub: Hub

@@ -2,6 +2,7 @@
 import { WaveBuffer } from './buffer.js';
 import { ceil125, editText, formatValue, parseValue, step125 } from './format.js';
 import { findTrigger, measure } from './measure.js';
+import { changeText } from './records.js';
 
 const $ = (id) => document.getElementById(id);
 const results = [], problems = [];
@@ -34,8 +35,11 @@ function units() {
   check('formatValue', formatValue(2.2e-5, 'F') === '22 µF' && formatValue(999.96, 'V', 4) === '1 kV'
     && formatValue(1500, 'rpm') === '1500 rpm', formatValue(999.96, 'V', 4));
   check('parseValue', near(parseValue('22u'), 22e-6, 1e-12) && parseValue('1.5k') === 1500 && Number.isNaN(parseValue('abc'))
-    && near(parseValue('-500 mV'), -0.5, 1e-9));
+    && near(parseValue('-500 mV'), -0.5, 1e-9) && parseValue('0.1 kg·m²') === 0.1 && parseValue('5 mΩ') === 0.005
+    && parseValue('1500 rpm') === 1500 && parseValue('100 kHz') === 1e5 && parseValue('2e3') === 2000);
   check('编辑框往返', [2.2e-5, 1e5, 0.015, 5].every((v) => near(parseValue(editText(v, 'H')), v, v * 1e-5)));
+  check('对比变化量', changeText('over', 0.02, 0.05) === '+3.00 个百分点' && changeText('settle', 2, 1) === '-50.0 %'
+    && changeText('settle', null, 1) === '—');
   check('1-2-5 步进', step125(1, 1) === 2 && step125(5, 1) === 10 && step125(1, -1) === 0.5 && step125(0.002, 1) === 0.005
     && ceil125(0.3) === 0.5 && ceil125(1) === 1);
 
@@ -62,6 +66,8 @@ async function page() {
   check('标注虚拟仿真', document.title.includes('虚拟仿真') && document.body.textContent.includes('非硬件实测'));
   check('按 YAML 生成控件', param('输出电压设定') && document.querySelectorAll('.fault').length === 12);
 
+  const hints = () => $('hints').textContent;
+  check('提醒输出未开启与慢放', hints().includes('输出未开启') && hints().includes('1/50'), hints());
   $('output').click();
   await until('输出开启', () => $('output').ariaPressed === 'true');
   await until('波形稳定到 5 V', () => near(cell('输出电压', 3), 5, 0.05) && cell('输出电压', 8) < 5);
@@ -76,8 +82,13 @@ async function page() {
   slider.dispatchEvent(new Event('input'));
   await until('滑块标记已修改', () => param('输出电容 C').querySelector('.name').classList.contains('changed'));
 
+  await until('提醒参数未保存', () => hints().includes('2 个参数已改动') && !hints().includes('输出未开启'));
+  $('params-reset').click();
+  await until('全部恢复默认', () => !document.querySelector('.name.changed') && !hints().includes('已改动'));
+
   document.querySelector('.fault').click();
   await until('故障按钮生效', () => document.querySelector('.fault').ariaPressed === 'true');
+  await until('提醒故障生效', () => hints().includes('故障生效中（负载阶跃'));
   set('trig-source', '1');
   set('trig-mode', 'normal');
   set('trig-level', '4.5');
@@ -109,6 +120,32 @@ async function page() {
   await sleep(200);
   $('trip-clear').click();
   await until('清除保护', () => $('trip').hidden);
+
+  set('scpi-input', 'SYST:HEAR:TIM 2;:OUTP ON');
+  $('scpi-form').requestSubmit();
+  await until('SCPI 开启输出', () => $('output').ariaPressed === 'true');
+  await sleep(3000);
+  check('自动心跳维持输出', $('output').ariaPressed === 'true');
+  $('beat').click();
+  await until('停止心跳后安全关断', () => $('output').ariaPressed === 'false', 5000);
+  $('beat').click();
+
+  $('output').click();
+  await until('自动存档出现', () => document.querySelectorAll('.record').length > 0);
+  const saved = document.querySelectorAll('.record').length;
+  $('record-save').click();
+  await until('手动存档', () => document.querySelectorAll('.record').length > saved);
+  const radios = (side) => [...document.querySelectorAll(`.pick.${side} input`)];
+  check('未选择时不能对比', $('record-compare').disabled);
+  radios('a')[1].click();
+  radios('b')[0].click();
+  $('record-compare').click();
+  await until('对比窗口', () => $('compare').open && $('compare-metrics').rows.length === 8);
+  await sleep(500);
+  const overlay = $('compare-canvas').getContext('2d').getImageData(0, 0, $('compare-canvas').width, $('compare-canvas').height).data;
+  check('叠加波形', overlay.some((v, i) => i % 4 === 2 && v > 200));
+  check('对比窗口标注仿真', $('compare').textContent.includes('非硬件实测'));
+  $('compare-close').click();
 
   for (const [name, title, count] of [['dc_motor_pid', '电机', 13], ['rlc_second_order', 'RLC', 9],
     ['four_switch_buckboost', '四开关', 20]]) {

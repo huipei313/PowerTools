@@ -50,6 +50,7 @@ def server_config(tmp_path):
                 {"name": "vofa_udp", "type": "vofa",
                  "options": {"port": 0, "transport": "udp", "frame": "firewater"}},
                 {"name": "scpi", "type": "scpi", "options": {"port": 0}},
+                {"name": "recorder", "type": "recorder", "options": {"dir": "records"}},
                 *extra,
             ]}), encoding="utf-8")
         return path

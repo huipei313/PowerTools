@@ -133,6 +133,8 @@ class ScpiInterpreter:
             raise ConfigError("heartbeat.timeout 必须大于 0")
         self.beat_enabled = bool(beat.get("enabled", True))
         self.armed = False
+        self.owner: Any = None
+        self._session: Any = None
         self.last_seen = clock()
         self.actions: dict[str, tuple[Callable | None, Callable | None]] = {
             "identify": (self._identify, None),
@@ -148,7 +150,9 @@ class ScpiInterpreter:
             "fault_clear": (None, lambda a: self.hub.clear_fault(self._one(a) if a else None)),
             "fault_active": (lambda a: ",".join(self.hub.sim.faults.active()) or "0", None),
             "preset": (lambda a: self.hub.sim.preset.name, lambda a: self.hub.load_preset(self._one(a))),
-            "heartbeat": (lambda a: "1", self._no_args(lambda: None)),
+            "time_scale": (lambda a: f"{self.hub.time_scale:g}",
+                           lambda a: self.hub.set_time_scale(parse_number(self._one(a)))),
+            "heartbeat": (lambda a: str(int(self.controls(self._session))), self._no_args(self._beat)),
             "heartbeat_timeout": (lambda a: f"{self.timeout:g}", self._set_timeout),
             "heartbeat_enable": (lambda a: str(int(self.beat_enabled)), self._set_beat_enabled),
         }
@@ -160,7 +164,7 @@ class ScpiInterpreter:
 
     def _command(self, raw: Any, i: int) -> Command:
         where = f"commands[{i}]"
-        check_keys(raw, where, {"header"}, {"param", "signal", "action", "text", "scale", "format", "access"})
+        check_keys(raw, where, {"header"}, {"param", "signal", "action", "text", "scale", "format", "access", "average"})
         kinds = [k for k in ("param", "signal", "action", "text") if k in raw]
         if len(kinds) != 1:
             raise ConfigError(f"{where} 需要且只能有 param / signal / action / text 之一")
@@ -185,6 +189,12 @@ class ScpiInterpreter:
             if target not in self.actions:
                 raise ConfigError(f"{where}.action 未知：{target}；可用：{'、'.join(self.actions)}")
             query, write = self.actions[target]
+        if "average" in raw:
+            seconds = number(raw["average"], f"{where}.average")
+            if kind != "signal" or seconds <= 0:
+                raise ConfigError(f"{where}.average 只用于 signal，且必须大于 0")
+            query = lambda a: format(self._average(target, a) / scale, fmt)
+            self.hub.watch_average(target, seconds)
         access = raw.get("access", "rw")
         if access not in ("r", "w", "rw"):
             raise ConfigError(f"{where}.access 只能是 r / w / rw")
@@ -193,11 +203,18 @@ class ScpiInterpreter:
 
     # ---- 执行 ----
 
-    def execute(self, line: str) -> str | None:
+    def controls(self, session: Any) -> bool:
+        """该会话是否为当前输出的主控（最后一个执行 OUTP ON 的会话）。"""
+        return self.armed and self.owner is session
+
+    def execute(self, line: str, session: Any = None) -> str | None:
         """执行一行（可含分号复合命令），返回查询结果；出错写入错误队列。"""
         if not self.hub.link_ok(self.link):
             return None
-        self.last_seen = self.clock()
+        self._session = session
+        # 只有主控会话的命令才算心跳，否则旁路监视客户端会掩盖主控掉线。
+        if self.controls(session):
+            self.last_seen = self.clock()
         replies, path = [], ""
         for unit in split_outside_quotes(line.strip(), ";"):
             unit = unit.strip()
@@ -213,7 +230,7 @@ class ScpiInterpreter:
         return ";".join(replies) if replies else None
 
     def _unit(self, unit: str, path: str) -> tuple[str | None, str]:
-        head, _, tail = unit.partition(" ")
+        head, tail = (*unit.split(None, 1), "")[:2]
         args = [a.strip() for a in split_outside_quotes(tail, ",")] if tail.strip() else []
         is_query = head.endswith("?")
         name = head.rstrip("?").upper()
@@ -242,7 +259,9 @@ class ScpiInterpreter:
             raise ScpiError(-241, str(exc)) from exc
         except OutputLockedError as exc:
             raise ScpiError(-221, str(exc)) from exc
-        except ConfigError as exc:
+        except ScpiError:
+            raise
+        except Exception as exc:
             raise ScpiError(-200, str(exc)) from exc
 
     def _push(self, text: str) -> None:
@@ -294,7 +313,11 @@ class ScpiInterpreter:
     def _output(self, args: list[str]) -> None:
         on = parse_bool(self._one(args))
         self.hub.set_output(on, "SCPI")
-        self.armed = on
+        self.armed, self.owner, self.last_seen = on, self._session if on else None, self.clock()
+
+    def _beat(self) -> None:
+        if self.armed and not self.controls(self._session):
+            raise ScpiError(-221, "output is controlled by another session")
 
     def _spec(self, ref: str):
         name = self.hub.resolve_role(ref)
@@ -333,6 +356,11 @@ class ScpiInterpreter:
             raise ScpiError(-108)
         return self.hub.sim.sig[self.hub.resolve_role(ref)]
 
+    def _average(self, ref: str, args: list[str]) -> float:
+        if args:
+            raise ScpiError(-108)
+        return self.hub.average(ref)
+
     def _param_query(self, args: list[str]) -> str:
         return f"{self.hub.sim.values[self._spec(self._one(args)).name]:.6g}"
 
@@ -363,7 +391,7 @@ class ScpiServer(ProtocolAdapter):
     async def start(self) -> None:
         self.server = await asyncio.start_server(self._serve, self.host, self.opt["port"], limit=self.MAX_LINE)
         self.port = self.server.sockets[0].getsockname()[1]
-        self.rpc.register("scpi.execute", self._rpc_execute)
+        self.rpc.register("scpi.execute", self._rpc_execute, session=True)
         self.rpc.register("scpi.commands", lambda: [c.header for c in self.scpi.commands])
         self.watchdog = asyncio.create_task(self._watch())
 
@@ -376,11 +404,12 @@ class ScpiServer(ProtocolAdapter):
     def endpoint(self) -> str:
         return f"tcp://{self.host}:{self.port}（SCPI）"
 
-    def _rpc_execute(self, line: str) -> dict:
+    def _rpc_execute(self, session: Any, line: str) -> dict:
         before = len(self.scpi.errors)
-        reply = self.scpi.execute(str(line))
+        reply = self.scpi.execute(str(line), session)
         errors = list(self.scpi.errors)
-        return {"reply": reply, "error": errors[-1] if len(errors) > before else None}
+        return {"reply": reply, "error": errors[-1] if len(errors) > before else None,
+                "controls": self.scpi.controls(session)}
 
     async def _watch(self) -> None:
         while True:
@@ -396,7 +425,7 @@ class ScpiServer(ProtocolAdapter):
                 except asyncio.LimitOverrunError:
                     self.scpi._push(str(ScpiError(-363)))
                     break
-                reply = self.scpi.execute(line.decode("utf-8", "replace"))
+                reply = self.scpi.execute(line.decode("utf-8", "replace"), writer)
                 if reply is not None:
                     writer.write(reply.encode("utf-8") + b"\n")
                     await writer.drain()

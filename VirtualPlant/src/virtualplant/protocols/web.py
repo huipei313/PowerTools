@@ -16,7 +16,7 @@ from websockets.http11 import Response
 
 from ..errors import ParamValueError, UnknownNameError
 from ..hub import SampleBlock
-from .base import ProtocolAdapter
+from .base import ProtocolAdapter, to_float32
 
 MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
@@ -27,7 +27,7 @@ WAVE_MAGIC = b"VPW1"
 
 
 def encode_wave(block: SampleBlock, columns: list[int]) -> bytes:
-    flat = [row[c] for row in block.rows for c in columns]
+    flat = [to_float32(row[c]) for row in block.rows for c in columns]
     head = WAVE_HEADER.pack(WAVE_MAGIC, len(columns), block.epoch & 0xFFFF, len(block.rows), block.t0, block.dt)
     return head + struct.pack(f"<{len(flat)}f", *flat)
 
@@ -35,7 +35,7 @@ def encode_wave(block: SampleBlock, columns: list[int]) -> bytes:
 def host_allowed(host: str, extra: list[str]) -> bool:
     """只接受 IP、localhost、单段主机名、*.local、*.ts.net，防 DNS 重绑定。"""
     name = (urlsplit(f"//{host}").hostname or "").rstrip(".")
-    if name in extra or name.endswith((".local", ".ts.net")):
+    if name in {h.lower().rstrip(".") for h in extra} or name.endswith((".local", ".ts.net")):
         return True
     try:
         ipaddress.ip_address(name)
@@ -91,7 +91,7 @@ class WebConsole(ProtocolAdapter):
         path = unquote(urlsplit(request.path).path)
         if path == "/ws":
             origin = request.headers.get("Origin")
-            if origin and urlsplit(origin).netloc != host:
+            if origin and urlsplit(origin).netloc.lower() != host.lower():
                 return _response(HTTPStatus.FORBIDDEN, "拒绝跨站 WebSocket")
             return None
         root = self.ctx.web_dir.resolve()

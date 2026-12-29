@@ -1,6 +1,6 @@
 # VirtualPlant
 
-通用嵌入式与电力电子「虚拟靶机」框架：被控对象、故障、协议和网页控制台互相独立，换对象只改 YAML，不改引擎。
+通用嵌入式与电力电子「虚拟靶机」框架：被控对象、故障、协议和网页控制台互相独立，换对象只改 YAML，不改引擎。每次调参自动存档，可叠加对比。
 
 > **所有数据均为虚拟仿真，不是硬件实测。** 界面、CSV、`*IDN?` 和 JSON-RPC 描述中都有标注。
 
@@ -36,6 +36,18 @@ uv run virtualplant serve --preset dc_motor_pid
 uv run virtualplant run buck_sync --time 0.02 --fault load_step@0.01 --out "$env:TEMP\buck.csv"
 ```
 
+## 使用前请注意
+
+- **不是实测**：波形、指标、CSV 和存档都来自简化模型。写进报告或简历时要写“仿真”，不能写成硬件测试结果。
+- **参数不能直接上板**：增益按连续域和实际物理量计算。固件若每次中断直接累加误差，要用 `ki*Ts`；使用 ADC 码值或定时器计数时还要另乘系数。点“导出参数”得到的文本已列出换算和提醒。
+- **慢放影响脚本**：开关电源预设按 1/50 慢放，脚本中的等待时间要放大 50 倍。用 `SYST:TIME:SCAL?` 可查询倍率。
+- **改动会丢失**：切换预设或重启服务后，参数恢复默认。需要保留时先“立即存档”或“导出参数”。
+- **改开关频率要重新整定**：控制环每个开关周期执行一次。`buck_sync` 降到约 50 kHz 时默认增益会振荡，把电流环 Kp 从 0.08 减到 0.05 即可恢复稳定。
+- **插件会执行代码**：预设和 `server.yaml` 可以加载 `.py` 与 C 源码，只运行可信来源的配置。
+- **没有密码**：默认只允许本机访问，开放远程访问前请读 [docs/TAILSCALE.md](docs/TAILSCALE.md)。
+
+网页顶部的“提醒”栏会按当前状态显示其中几条。
+
 ## 内置预设
 
 | 预设 | 内容 | 默认时间倍率 |
@@ -60,6 +72,55 @@ uv run virtualplant run buck_sync --time 0.02 --fault load_step@0.01 --out "$env
 
 端口、开关和格式都在 [config/server.yaml](config/server.yaml) 中修改。默认只允许本机访问；各协议没有密码，远程使用前请读 [docs/TAILSCALE.md](docs/TAILSCALE.md)。
 
+## 调参存档与对比
+
+开启输出、注入故障或修改参数后，会自动保存当时的**参数、波形和指标**（过冲、下冲、稳定时间、纹波等）。推荐做法：
+
+1. 开启输出，点“负载阶跃”，让负载周期性变化。
+2. 修改 Kp、Ki。每次修改后都会以**下一次负载阶跃**为零点存一条记录，因此各次波形可以直接叠加。
+3. 在“调参存档”中各选一条作为 A 和 B，点“对比 A / B”查看波形叠加、指标变化和参数差异。
+4. 点“恢复”可把参数退回那条记录；点“保留”可写备注，避免被自动清理。
+
+工况不同（预设、触发事件、生效故障、是否跳闸）时，对比窗口会给出提示。存档在 `out/records/`，不进入 Git；自动存档只保留最近 50 条，开关电源预设每条最多约 1 MB。
+
+也可以在命令行做可复现的对比：
+
+```powershell
+uv run virtualplant run buck_sync --time 0.012 --fault load_step@0.008 --set kp_v=5 --record "Kp 5"
+```
+
+```powershell
+uv run virtualplant run buck_sync --time 0.012 --fault load_step@0.008 --set kp_v=2 --record "Kp 2"
+```
+
+```powershell
+uv run virtualplant records
+```
+
+再用列出的编号运行 `uv run virtualplant compare 编号A 编号B`。
+
+## 实验室脚本：负载调整率
+
+先启动服务，再运行示例脚本。它只用标准库，通过 SCPI 依次加载、等待稳定、读数并写出 CSV：
+
+```powershell
+uv run python examples/scripts/load_regulation.py --out out/load_regulation.csv
+```
+
+- `MEAS:VOLT?`、`MEAS:CURR?` 返回 20 ms（真实时间）的平均值，与万用表相近；瞬时波形请看示波器或 VOFA+。
+- `MEAS:CURR?` 是输出电流。`CURR` 设定限流值，只有 `buck_sync` 支持；`LOAD:CURR`、`LOAD:RES`、`LOAD:TORQ` 只在有对应负载的预设中可用，否则返回 `-241`。
+- 未实现 `*ESR?`、`*STB?`、`MEAS:POW?`，会在错误队列写入 `-113`。查询出错时没有应答，客户端请设置读超时。
+- 接真实仪器前，先核对它的命令手册、量程和限流。脚本在正常结束或测试中止时会发送 `OUTP OFF`，但不能代替硬件急停。
+
+## 五分钟演示
+
+1. 打开 `buck_sync`，先指出页面顶部的“虚拟仿真 · 非硬件实测”，再开启输出，展示软启动和电感纹波。
+2. 点“负载阶跃 +3 A”，说明电压跌落和恢复过程。
+3. 把电压环 Kp 从 5 改为 2，等新存档出现，与改动前的一条做“对比 A / B”。仿真中下冲约从 9% 增大到 15%，恢复过程也从单调变为有过冲。
+4. 点“全部清除”，再点“突发过载 +12 A”，展示过流保护锁存，然后清除保护、恢复输出。
+5. 切换到四开关预设，按下一节演示反馈断线。
+6. 收尾时说明模型边界：没有死区、磁饱和、计算延时和 EMI，下一步应在硬件上验证。
+
 ## 演示：反馈断线
 
 1. 选择“通用四开关 Buck-Boost 模板”，开启输出，等电压稳定到 20 V。
@@ -80,11 +141,13 @@ VirtualPlant/
 │   ├── engine/           # 仿真核心：预设校验、控制器、保护、故障（不含任何具体对象）
 │   ├── plants/           # 内置 Python 对象与 C 共享库加载器
 │   ├── protocols/        # VOFA+、SCPI、JSON-RPC、网页服务与插件基类
+│   ├── records.py        # 调参存档、指标与对比
+│   ├── export.py         # 参数导出与移植提醒
 │   ├── hub.py            # 协议访问引擎的唯一入口
 │   ├── app.py / cli.py   # 装配与命令行
 │   └── plugins.py        # 插件解析
 ├── web/                  # 零构建、纯离线控制台
-├── examples/             # C 对象插件、协议插件示例
+├── examples/             # C 对象插件、协议插件、SCPI 实验脚本示例
 ├── docs/                 # 配置、协议、远程联调文档
 └── tests/                # pytest
 ```
@@ -103,7 +166,7 @@ uv run virtualplant --presets examples/c_plugin serve --preset thermal_c
 uv run pytest
 ```
 
-覆盖引擎与理论值对照、全部故障、SCPI 与心跳关断、VOFA+ 编码、JSON-RPC 调参、插件加载。网页端到端测试使用本机 Edge / Chrome 无头模式，没有浏览器时跳过；没有 `gcc` 时跳过 C 插件测试。
+覆盖引擎与理论值对照、全部故障、SCPI 与心跳关断、VOFA+ 编码、JSON-RPC 调参、存档对比、参数导出、实验脚本、插件加载。网页端到端测试使用本机 Edge / Chrome 无头模式，没有浏览器时跳过；没有 `gcc` 时跳过 C 插件测试。
 
 ## 模型边界
 

@@ -1,5 +1,6 @@
 import { FaultPanel, ParamPanel, element } from './controls.js';
 import { formatValue, parseValue, step125, trim } from './format.js';
+import { RecordPanel } from './records.js';
 import { RpcClient } from './rpc.js';
 import { Scope } from './scope.js';
 import { ScpiTerminal, appendLine } from './terminal.js';
@@ -20,11 +21,21 @@ function call(method, params) {
 const run = (method, params) => call(method, params).then((s) => s?.epoch !== undefined && !s.channels && showState(s), () => {});
 
 $('app').hidden = false;
+if (/^(plant|virtualplant)\./i.test(location.hostname)) {
+  const link = $('portal-link');
+  if (link) {
+    link.href = `${location.protocol}//${location.hostname.replace(/^[^.]+\./, '')}${location.port ? `:${location.port}` : ''}/`;
+    link.hidden = false;
+  }
+}
 const scope = new Scope($('scope'), $('readout'));
 const rpc = new RpcClient(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, {
   onNotify(method, params) {
     if (method === 'state') showState(params);
-    else if (method === 'event') showEvent(params);
+    else if (method === 'event') {
+      showEvent(params);
+      if (params.kind === 'record') records.refresh();
+    }
   },
   onWave(wave) {
     if (current && wave.epoch === (current.epoch & 0xffff)) scope.push(wave);
@@ -42,11 +53,13 @@ const rpc = new RpcClient(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${
       $('events').replaceChildren();
       (await rpc.call('event.history')).forEach(showEvent);
       await terminal.refresh();
+      await records.refresh();
       $('boot').hidden = true;
     } catch (e) { toast(e.message); }
   },
 });
 const terminal = new ScpiTerminal(rpc, $);
+const records = new RecordPanel(rpc, $, toast);
 const params = new ParamPanel($('params'), (name, value) => call('param.set', { name, value }));
 const faults = new FaultPanel($('faults'), (id, on) => run(on ? 'fault.inject' : 'fault.clear', { id }));
 
@@ -55,6 +68,7 @@ function load(description) {
   $('preset').value = description.name;
   document.title = `${description.title} · VirtualPlant 虚拟仿真`;
   scope.configure(description.channels, description.sample_dt, description.state.time_scale);
+  $('description').textContent = description.description;
   params.build(description.params);
   faults.build(description.faults);
   $('trig-source').replaceChildren(...description.channels.map((c, i) => element('option', { value: i, textContent: c.label })));
@@ -82,13 +96,33 @@ function showState(s) {
     $('trip').querySelector('span').textContent = s.trip.detail + (s.trip.retry_at !== null ? '，即将自动重试' : '，输出已锁存关断');
   }
   if (document.activeElement !== $('speed')) $('speed').value = trim(s.time_scale);
-  $('speed-actual').textContent = s.paused ? '已暂停' : s.lagging && s.speed ? `算力不足，实际 ${trim(s.speed, 2)}` : '';
+  $('speed-actual').textContent = s.paused ? '已暂停' : s.lagging && s.speed ? `算力不足，实际 ${trim(s.speed, 2)}（可调小倍率）` : '';
   params.update(s.params);
   faults.update(s.faults);
+  showHints(s);
+}
+
+const LOCAL = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) || location.hostname.endsWith('.localhost');
+
+/** 把容易误读波形或丢失结果的状态直接写在页面上。 */
+function showHints(s) {
+  const hints = [];
+  if (!s.output && !s.trip) hints.push('输出未开启，波形为 0 属正常。点右上角“输出：关”开启');
+  if (s.faults.length) {
+    const names = current.faults.filter((f) => s.faults.includes(f.id)).map((f) => f.label);
+    hints.push(`故障生效中（${names.join('、')}），读数含故障影响`);
+  }
+  if (s.time_scale < 1) hints.push(`慢放 1/${trim(1 / s.time_scale, 3)}，屏幕时间为仿真时间（SCPI 等外部脚本等待时间需放大 ${trim(1 / s.time_scale, 3)} 倍）`);
+  const changed = current.params.filter((p) => Math.abs(s.params[p.name] - p.default) > 1e-9 * Math.abs(p.default)).length;
+  if (changed) hints.push(`${changed} 个参数已改动，切换预设或重启服务后会丢失，需要时请“立即存档”或“导出参数”`);
+  if (!LOCAL) hints.push('正在远程访问，各协议均无密码，请只在可信网络内使用');
+  const list = $('hints');
+  if (list.dataset.text === hints.join('\n')) return;
+  list.dataset.text = hints.join('\n');
+  list.replaceChildren(...hints.map((textContent) => element('li', { textContent })));
 }
 
 function showEvent(e) {
-  if (e.kind === 'scpi' && !e.message) return;
   appendLine($('events'), `${formatValue(e.t, 's', 5).padStart(9)}  ${e.message}`, e.kind === 'trip' || e.kind === 'error' ? 'trip-line' : '');
 }
 
@@ -124,9 +158,12 @@ const percent = (x) => (Number.isFinite(x) && Math.abs(x) < 100 ? `${(x * 100).t
 
 function refreshMeasurements() {
   if (!current) return;
+  const outputOn = !state || state.output;
   scope.measurements().forEach((m, i) => {
     const { unit } = scope.channels[i];
-    const text = m ? [m.mean, m.min, m.max, m.pp].map((v) => formatValue(v, unit)).concat(percent(m.over), percent(m.under)) : Array(6).fill('—');
+    const text = m
+      ? [m.mean, m.min, m.max, m.pp].map((v) => formatValue(v, unit)).concat(outputOn ? percent(m.over) : '—', outputOn ? percent(m.under) : '—')
+      : Array(6).fill('—');
     cells[i].values.forEach((cell, k) => { cell.textContent = text[k]; });
   });
   $('cursor-info').hidden = !scope.cursors.on;
@@ -187,13 +224,18 @@ $('trig-level').addEventListener('change', (e) => {
   e.target.value = trim(scope.trigger.level);
 });
 $('cursors').addEventListener('click', () => { scope.cursors.on = !scope.cursors.on; syncScope(); refreshMeasurements(); });
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  element('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 $('csv').addEventListener('click', () => {
   const { text, count } = scope.csv(current.title);
   if (!count) return toast('当前屏幕没有可导出的采样');
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  element('a', { href: url, download: `virtualplant_sim_${current.name}.csv` }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  download(`virtualplant_sim_${current.name}.csv`, text, 'text/csv');
 });
+$('params-export').addEventListener('click', () => call('param.export').then(({ name, text }) => download(name, text, 'text/plain'), () => {}));
+$('params-reset').addEventListener('click', () => run('param.reset'));
 
 // ---- 仿真控制 ----
 

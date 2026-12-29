@@ -3,33 +3,28 @@
 from __future__ import annotations
 
 import asyncio
+import ctypes
 import math
 import struct
+import sys
 import time
 from collections.abc import Sequence
 
 from ..errors import ConfigError, VirtualPlantError
 from ..hub import SampleBlock
 from ..plugins import resolve
-from .base import ProtocolAdapter
+from .base import ProtocolAdapter, to_float32
 
 JUSTFLOAT_TAIL = b"\x00\x00\x80\x7f"
-FLOAT32_MAX = 3.4028234663852886e38
-
-
-def _finite(x: float) -> float:
-    # JustFloat 帧尾与 float32 的 +Inf 同码，非有限值会被上位机误判为断帧。
-    if x != x:
-        return 0.0
-    return max(-FLOAT32_MAX, min(FLOAT32_MAX, x))
 
 
 def encode_justfloat(values: Sequence[float]) -> bytes:
-    return struct.pack(f"<{len(values)}f", *map(_finite, values)) + JUSTFLOAT_TAIL
+    # 帧尾与 float32 的 +Inf 同码，非有限值会被上位机误判为断帧，编码前必须清洗。
+    return struct.pack(f"<{len(values)}f", *map(to_float32, values)) + JUSTFLOAT_TAIL
 
 
 def encode_firewater(values: Sequence[float]) -> bytes:
-    return ("vp:" + ",".join(f"{_finite(v):.7g}" for v in values) + "\n").encode("ascii")
+    return ("vp:" + ",".join(f"{to_float32(v):.7g}" for v in values) + "\n").encode("ascii")
 
 
 class VofaStream(ProtocolAdapter):
@@ -68,6 +63,7 @@ class VofaStream(ProtocolAdapter):
         else:
             self.udp, _ = await loop.create_datagram_endpoint(lambda: _UdpPeer(self),
                                                               local_addr=(self.host, self.opt["port"]))
+            _ignore_port_unreachable(self.udp.get_extra_info("socket"))
             self.port = self.udp.get_extra_info("sockname")[1]
         self._unsubscribe = self.hub.subscribe(self._publish)
 
@@ -138,6 +134,20 @@ class VofaStream(ProtocolAdapter):
                 writer.write(data)
 
 
+def _ignore_port_unreachable(sock) -> None:
+    """Windows：对端关闭端口后 recvfrom 会报 10054，使 asyncio 的接收循环永久停止，需在套接字上关闭该行为。"""
+    if sys.platform != "win32":
+        return
+    sio_udp_connreset = 0x9800000C
+    ws2 = ctypes.WinDLL("ws2_32")
+    disable, returned = ctypes.c_ulong(0), ctypes.c_ulong(0)
+    ws2.WSAIoctl.argtypes = [ctypes.c_size_t, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p,
+                             ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    if ws2.WSAIoctl(sock.fileno(), sio_udp_connreset, ctypes.byref(disable), ctypes.sizeof(disable), None, 0,
+                    ctypes.byref(returned), None, None):
+        raise OSError(ws2.WSAGetLastError(), "WSAIoctl(SIO_UDP_CONNRESET) 失败")
+
+
 class _UdpPeer(asyncio.DatagramProtocol):
     """收到任意数据报即登记对端，之后向其推流。"""
 
@@ -147,11 +157,12 @@ class _UdpPeer(asyncio.DatagramProtocol):
     def datagram_received(self, data: bytes, addr: tuple) -> None:
         s = self.stream
         if addr not in s.peers and len(s.peers) >= s.MAX_CLIENTS:
-            return
+            # UDP 无法得知对端已离开，满员时让位给新对端。
+            del s.peers[min(s.peers, key=lambda peer: s.peers[peer][0])]
         decoder = s.peers[addr][1] if addr in s.peers else (s.uplink() if s.uplink else None)
         s.peers[addr] = (time.monotonic(), decoder)
         if decoder:
             s.receive(decoder, data if data.endswith(b"\n") else data + b"\n")
 
     def error_received(self, exc: OSError) -> None:
-        """Windows 会把对端端口不可达报到这里，推流不因此中断。"""
+        """单次收发错误不影响其他对端。"""

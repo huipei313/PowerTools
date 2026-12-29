@@ -210,7 +210,7 @@ def test_rpc_pause_reset_and_scpi_bridge(server_config):
             assert (await rpc.call("state.get"))["t"] == state["t"]
             after = await rpc.call("sim.reset")
             assert after["t"] == 0 and after["epoch"] == state["epoch"] + 1
-            assert (await rpc.call("scpi.execute", line="VOLT 6;VOLT?")) == {"reply": "6", "error": None}
+            assert (await rpc.call("scpi.execute", line="VOLT 6;VOLT?")) == {"reply": "6", "error": None, "controls": False}
             assert (await rpc.call("scpi.execute", line="NOPE"))["error"].startswith("-113")
 
     run_app(server_config(), scenario)
@@ -309,10 +309,25 @@ def test_plugin_exception_pauses_instead_of_crashing(server_config):
     run_app(server_config(), scenario)
 
 
+def test_broken_subscriber_does_not_stop_simulation(server_config):
+    async def scenario(app):
+        def boom(_):
+            raise RuntimeError("boom")
+
+        app.hub.subscribe(boom)
+        app.hub.on_event(boom)
+        app.hub.set_output(True)
+        before = app.hub.sim.t
+        await asyncio.sleep(0.2)
+        assert app.hub.sim.t > before and not app._loop_task.done()
+
+    run_app(server_config(), scenario)
+
+
 def test_shipped_server_config_is_valid():
     config = ROOT / "config/server.yaml"
     app = App(config)
-    assert [a.name for a in app.adapters] == ["web", "vofa_tcp", "vofa_udp", "scpi"]
+    assert [a.name for a in app.adapters] == ["web", "vofa_tcp", "vofa_udp", "scpi", "recorder"]
     assert app.ctx.host == "127.0.0.1"
     data = yaml.safe_load(config.read_text(encoding="utf-8"))
     assert (PRESETS / f"{data['default_preset']}.yaml").is_file()
