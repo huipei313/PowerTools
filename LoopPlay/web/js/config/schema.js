@@ -1,4 +1,5 @@
-/* 声明式参数表：界面控件、默认值与导入校验均由此生成。字段：[键, 名称, 单位, 最小, 最大, 默认, 刻度]。 */
+/* 声明式参数表：界面控件、默认值与导入校验均由此生成。字段：[键, 名称, 单位, 最小, 最大, 默认, 刻度]。
+ * 最小/最大只是滑块量程，数值框可以超出；bounds 才是硬性范围，越界的输入与导入会被拒绝。 */
 (function (root) {
   'use strict';
   const LP = root.LP = root.LP || {};
@@ -81,10 +82,12 @@
     },
   };
 
+  /** 方案的对象是否为 Z 域：此时采样频率属于对象参数，模拟延迟与数字控制的采样频率不起作用。 */
+  const isZ = (c) => !!c && c.topology.type === 'custom' && c.topology.params.domain === 'z';
   const digital = [
     bool('enabled', '数字控制（Tustin）', false),
-    on(num('fs', '采样频率', 'Hz', 1, 3e6, 5e5), 'enabled', true),
-    on(num('delay', '采样/计算延迟', '拍', 0, 3, 1, 'lin'), 'enabled', true),
+    Object.assign(num('fs', '采样频率', 'Hz', 1, 3e6, 5e5), { when: (p, cfg) => p.enabled && !isZ(cfg) }),
+    Object.assign(on(num('delay', '采样/计算延迟', '拍', 0, 3, 1, 'lin'), 'enabled', true), { bounds: [0, 20] }),
   ];
   const filter = [
     bool('enabled', '叠加输入滤波器', false),
@@ -98,7 +101,10 @@
   ];
   const sensor = [num('H', '反馈系数 H', '', 1e-3, 10, 1)];
   const load = [num('step', '负载阶跃（×Iout）', '', 0.05, 1, 0.5, 'lin')];
-  const top = [num('timeScale', '时间窗倍率', '×', 0.2, 5, 1), num('analogDelay', '模拟环路延迟', 's', 0, 5e-6, 0, 'lin')];
+  const top = [
+    num('timeScale', '时间窗倍率', '×', 0.2, 5, 1),
+    Object.assign(num('analogDelay', '模拟环路延迟', 's', 0, 5e-6, 0, 'lin'), { when: (p, cfg) => !cfg.digital.enabled && !isZ(cfg) }),
+  ];
 
   const defaults = (fields) => Object.fromEntries(fields.map((x) => [x.key, x.def]));
 
@@ -111,6 +117,7 @@
       const v = src[x.key], at = where + '.' + x.key;
       if (x.kind === 'num') {
         if (typeof v !== 'number' || !isFinite(v) || v < 0) throw new Error(at + ' 需为非负有限数值');
+        if (x.bounds && (v < x.bounds[0] || v > x.bounds[1])) throw new Error(at + ' 需在 ' + x.bounds.join(' – ') + ' 之间');
         out[x.key] = v;
       } else if (x.kind === 'bool') {
         if (typeof v !== 'boolean') throw new Error(at + ' 需为 true/false');
@@ -136,12 +143,15 @@
     if (!own.call(compensators, c.type)) throw new Error('未知补偿器：' + c.type);
     const forms = compensators[c.type].forms, form = c.form || Object.keys(forms)[0];
     if (!own.call(forms, form)) throw new Error('补偿器 ' + c.type + ' 不支持形式：' + form);
+    const params = clean(topologies[t.type].fields, t.params, 'topology.params'), dig = clean(digital, raw.digital, 'digital');
+    // 未指定采样频率时与开关频率同步
+    if (params.fsw > 0 && !(raw.digital && own.call(raw.digital, 'fs'))) dig.fs = params.fsw;
     return Object.assign({
       schema: 'loopplay/1', name: String(raw.name || '未命名方案').slice(0, 80), description: String(raw.description || '').slice(0, 500),
       dataSource: '理论计算',
-      topology: { type: t.type, params: clean(topologies[t.type].fields, t.params, 'topology.params') },
+      topology: { type: t.type, params },
       compensator: { type: c.type, form, params: clean(forms[form], c.params, 'compensator.params') },
-      sensor: clean(sensor, raw.sensor, 'sensor'), digital: clean(digital, raw.digital, 'digital'),
+      sensor: clean(sensor, raw.sensor, 'sensor'), digital: dig,
       filter: clean(filter, raw.filter, 'filter'), load: clean(load, raw.load, 'load'),
     }, clean(top, { timeScale: raw.timeScale === undefined ? 1 : raw.timeScale, analogDelay: raw.analogDelay || 0 }, '方案'));
   }

@@ -114,6 +114,27 @@
   }
 
   // ---------- 实矩阵 ----------
+  /** 列主元高斯消元解 A x = b；A 奇异时结果含非有限值。 */
+  function solve(A, b) {
+    const n = A.length, m = A.map((r, i) => r.concat(b[i]));
+    for (let k = 0; k < n; k++) {
+      let q = k;
+      for (let i = k + 1; i < n; i++) if (Math.abs(m[i][k]) > Math.abs(m[q][k])) q = i;
+      const t = m[k]; m[k] = m[q]; m[q] = t;
+      for (let i = k + 1; i < n; i++) {
+        const f = m[i][k] / m[k][k];
+        for (let j = k; j <= n; j++) m[i][j] -= f * m[k][j];
+      }
+    }
+    const x = new Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+      let s = m[i][n];
+      for (let j = i + 1; j < n; j++) s -= m[i][j] * x[j];
+      x[i] = s / m[i][i];
+    }
+    return x;
+  }
+
   const zeros = (r, c) => Array.from({ length: r }, () => new Array(c).fill(0));
 
   function matMul(A, B) {
@@ -211,6 +232,9 @@
     if (!n) return [];
     const a = M.map((r) => r.slice());
     for (const row of a) for (const v of row) if (!isFinite(v)) throw new Error('矩阵含非有限值');
+    // 极低采样率下离散矩阵元素会衰减到下溢区，使 QR 无法收敛；对特征值而言等同于 0。
+    const tiny = norm1(a) * 1e-60;
+    for (const row of a) for (let j = 0; j < n; j++) if (Math.abs(row[j]) < tiny) row[j] = 0;
     balance(a);
     hessenberg(a);
     let anorm = 0;
@@ -372,6 +396,6 @@
 
   LP.math = {
     C, polyMul, polyTrim, polyEval, polyFromRoots, polyRoots,
-    zeros, matMul, matVec, expm, discretize, eigenvalues, ssZeros, tfToSS, ssSeries,
+    zeros, solve, matMul, matVec, expm, discretize, eigenvalues, ssZeros, tfToSS, ssSeries,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

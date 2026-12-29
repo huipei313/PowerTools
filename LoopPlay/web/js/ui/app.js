@@ -4,7 +4,7 @@
   const LP = root.LP, UI = LP.ui, { el, store } = UI, $ = (id) => document.getElementById(id);
   const KEY = 'loopplay.presets.v1';
   let custom = store.get(KEY, []), view = 'bench';
-  if (!Array.isArray(custom)) custom = [];
+  custom = Array.isArray(custom) ? custom.filter((p) => p && typeof p === 'object' && typeof p.name === 'string') : [];
 
   function listPresets(selected) {
     const group = (label, items) => el('optgroup', { label }, ...items);
@@ -71,6 +71,13 @@
   }
 
   UI.loopView.init(); UI.challengeView.init(); UI.audioView.init();
+  if (/^(loop|loopplay)\./i.test(location.hostname)) {
+    const link = $('portal-link');
+    if (link) {
+      link.href = `${location.protocol}//${location.hostname.replace(/^[^.]+\./, '')}${location.port ? `:${location.port}` : ''}/`;
+      link.hidden = false;
+    }
+  }
   for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => show(b.dataset.tab));
   $('preset').addEventListener('change', (e) => load(e.target.value));
   $('preset-save').addEventListener('click', save);

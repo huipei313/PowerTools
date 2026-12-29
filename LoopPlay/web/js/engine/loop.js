@@ -40,6 +40,7 @@
     return [ln, ph - (flips % 2 ? Math.PI : 0)];
   }
 
+  /** 零阶保持的连续等效，仅用于估算闭环输入阻抗。 */
   function evalZoh(w, Ts) {
     const x = w * Ts / 2;
     return [Math.log(Math.abs(Math.sin(x) / x) || 1e-300), -x];
@@ -115,22 +116,45 @@
     return v.reverse();
   }
 
+  const MAX_ORDER = 10, ORDER_ERROR = '阶次上限为 ' + MAX_ORDER;
   function buildCustom(p) {
     const discrete = p.domain === 'z';
     let zpk;
     if (p.input === 'zpk') {
       zpk = { k: Number(p.gain), zeros: parseRoots(p.zeros), poles: parseRoots(p.poles) };
+      if (zpk.poles.length > MAX_ORDER) throw new Error(ORDER_ERROR);
     } else {
       const num = M.polyTrim(parseCoeffs(p.num), 0), den = M.polyTrim(parseCoeffs(p.den), 0);
       if (den.every((v) => v === 0)) throw new Error('分母不能为 0');
+      if (Math.max(num.length, den.length) > MAX_ORDER + 1) throw new Error(ORDER_ERROR);
       zpk = { k: num[num.length - 1] / den[den.length - 1], zeros: M.polyRoots(num), poles: M.polyRoots(den) };
     }
     if (!isFinite(zpk.k) || zpk.k === 0) throw new Error('传递函数增益必须为非零有限值');
-    if (zpk.poles.length > 10) throw new Error('阶次上限为 10');
     if (zpk.zeros.length > zpk.poles.length) throw new Error('传递函数非正则：零点数多于极点数');
     if (discrete && !(p.fs > 0)) throw new Error('Z 域对象需要采样频率 fs');
     const ss = M.tfToSS(M.polyFromRoots(zpk.zeros, zpk.k), M.polyFromRoots(zpk.poles), discrete);
     return { zpk, ss, discrete, fs: p.fs };
+  }
+
+  // ---------- 采样对象 ----------
+  /**
+   * 连续对象 + ZOH + 分数拍延迟的精确离散化：x⁺ = Φx + Gold·u[旧] + Gnew·u[新]，采样时刻看到的是旧 u。
+   * 零极点在 δ = (z−1)/Ts 域求解，避免高采样率下全部挤在 z = 1 附近而丢失精度。
+   */
+  function samplePlant(sys) {
+    const p = sys.plant, n = p.A.length, Ts = sys.Ts, total = sys.Td / Ts;
+    const d = Math.floor(total + 1e-9), frac = Math.max(0, total - d);
+    const B = p.Bd.map((v, i) => [v, p.Bo[i]]);
+    const seg1 = frac > 1e-9 ? M.discretize(p.A, B, frac * Ts) : null, seg2 = M.discretize(p.A, B, (1 - (seg1 ? frac : 0)) * Ts);
+    const Phi = seg1 ? M.matMul(seg2.Phi, seg1.Phi) : seg2.Phi;
+    const Gold = seg1 ? M.matVec(seg2.Phi, seg1.Gam.map((r) => r[0])) : p.Bd.map(() => 0), Gnew = seg2.Gam.map((r) => r[0]);
+    let A = Phi.map((r, i) => r.map((v, j) => (v - (i === j ? 1 : 0)) / Ts)), b = Gnew.map((v) => v / Ts), c = p.Cy;
+    if (seg1 || p.Dyu !== 0) {
+      A = A.map((r, i) => r.concat(Gold[i] / Ts)).concat([new Array(n).fill(0).concat(-1 / Ts)]);
+      b = b.concat(1 / Ts); c = c.concat(p.Dyu);
+    }
+    const g = M.ssZeros(A, b, c, 0), poles = M.eigenvalues(A), toZ = (r) => [1 + r[0] * Ts, r[1] * Ts];
+    return { d, frac, seg1, seg2, Phi, Gold, Gnew, G: { k: g.k * Math.pow(Ts, poles.length - g.zeros.length), zeros: g.zeros.map(toZ), poles: poles.map(toZ) } };
   }
 
   // ---------- 装配 ----------
@@ -159,7 +183,11 @@
     sys.Ts = sys.digital ? 1 / sys.fs : 0;
     const delayS = Math.max(0, dig.delay || 0);
     sys.Td = sys.digital ? delayS * sys.Ts : Math.max(0, cfg.analogDelay || 0);
-    if (sys.custom && sys.custom.discrete) sys.Td = dig.enabled ? Math.round(delayS) * sys.Ts : 0;
+    if (sys.custom && sys.custom.discrete) {
+      sys.Td = dig.enabled ? Math.round(delayS) * sys.Ts : 0;
+      if (dig.enabled && Math.abs(delayS - Math.round(delayS)) > 1e-9) warnings.push('Z 域对象只支持整拍延迟，已按 ' + Math.round(delayS) + ' 拍计算');
+    }
+    if (sys.digital && sys.op && sys.fs > 2.001 * sys.op.fsw) warnings.push('采样频率超过开关频率的 2 倍：实际 PWM 每周期最多更新两次占空比，结果偏乐观');
 
     // 测量输出 y = H·vo，可再经过一阶输出极点（例如光耦）
     let A = pl.A.map((r) => r.slice()), Bd = pl.Bd.slice(), Bo = pl.Bo.slice(), Cv = pl.C.slice();
@@ -182,11 +210,15 @@
     sys.ctrl = sys.digital ? Comp.digitize(comp, sys.Ts) : comp;
     sys.K = Comp.toZpk(sys.ctrl);
     sys.Kanalog = Comp.toZpk(comp);
+    if (sys.digital && !discretePlant(sys)) sys.sampled = samplePlant(sys);
     return sys;
   }
 
   const discretePlant = (sys) => !!(sys.custom && sys.custom.discrete);
+  /** 恰在直流（s = 0 或 z = 1）处的根数。 */
+  const countDc = (roots, z) => roots.filter((r) => r[0] === (z ? 1 : 0) && r[1] === 0).length;
 
+  /** 控制器的连续等效频响（数字控制含 ZOH 与延迟，不含混叠）。 */
   function evalControl(sys, w) {
     const a = sys.digital ? evalZ(sys.K, w, sys.Ts) : evalS(sys.K, w);
     let ln = a[0], ph = a[1] - w * sys.Td;
@@ -194,10 +226,12 @@
     return [ln, ph];
   }
 
+  /** 开环频响。数字环为采样时刻看到的 L(e^jωTs)，已含混叠，与闭环极点出自同一模型。 */
   function evalLoop(sys, f) {
-    const w = TWO_PI * f, k = evalControl(sys, w);
-    const g = discretePlant(sys) ? evalZ(sys.G, w, sys.Ts) : evalS(sys.G, w);
-    return [k[0] + g[0], k[1] + g[1]];
+    const w = TWO_PI * f, q = sys.sampled;
+    const k = q ? evalZ(sys.K, w, sys.Ts) : evalControl(sys, w);
+    const g = q ? evalZ(q.G, w, sys.Ts) : discretePlant(sys) ? evalZ(sys.G, w, sys.Ts) : evalS(sys.G, w);
+    return [k[0] + g[0], k[1] + g[1] - (q ? w * q.d * sys.Ts : 0)];
   }
 
   // ---------- 频率网格 ----------
@@ -211,7 +245,7 @@
       lo = roots.length ? Math.min(...roots) / 100 : 0.01;
       hi = roots.length ? Math.max(...roots) * 100 : 1000;
     } else hi = sys.op.fsw;
-    if (sys.digital) hi = Math.min(hi, sys.fs / 2 * 0.9999);
+    if (sys.digital) hi = sys.fs / 2 * 0.9999;
     if (lo > hi / 100) lo = hi / 1000;
     return [lo, hi];
   }
@@ -233,7 +267,13 @@
   }
 
   // ---------- 裕量 ----------
-  function margins(sys, f, ln, ph) {
+  /**
+   * 稳定环路的 GM 有两个方向：gm 为增益还能升高多少，gmLow 为还能降低多少（仅条件稳定时有限）。
+   * 稳定环路的 PM 是各穿越点到最近一条 −180°（±360° 等价）的最小距离；不稳定环路为 180° + 相位的最小值。
+   * 频带端点（直流、fs/2，以及分子分母同阶自定义对象的无穷远频率）处环路为实数，恰为负时同样是失稳边界。
+   * 不稳定环路的 gm 取最接近 0 的负值（需要降低的增益）；没有负值时取最小正值（需要升高的增益）。
+   */
+  function margins(sys, f, ln, ph, stable) {
     const refine = (i, val) => {
       let a = Math.log(f[i]), b = Math.log(f[i + 1]);
       const sa = val(evalLoop(sys, f[i])) > 0;
@@ -245,7 +285,8 @@
     for (let i = 0; i < f.length - 1; i++) {
       if ((ln[i] > 0) !== (ln[i + 1] > 0)) {
         const fc = refine(i, (v) => v[0]);
-        crossings.push({ f: fc, pm: 180 + evalLoop(sys, fc)[1] * DEG });
+        const phase = evalLoop(sys, fc)[1] * DEG;
+        crossings.push({ f: fc, phase, pm: stable ? Math.abs(phase + 180 - 360 * Math.round((phase + 180) / 360)) : phase + 180 });
       }
       const t0 = turn(ph[i]), t1 = turn(ph[i + 1]);
       if (t0 !== t1) {
@@ -253,13 +294,23 @@
         phaseCross.push({ f: fp, gm: -evalLoop(sys, fp)[0] * 20 / Math.LN10 });
       }
     }
+    const edge = (fe, v) => { if (Math.abs(v[0]) < 40 && Math.abs(Math.round(v[1] / Math.PI) % 2) === 1) phaseCross.push({ f: fe, gm: -v[0] * 20 / Math.LN10 }); };
+    edge(0, evalLoop(sys, 0));
+    if (sys.digital) edge(sys.fs / 2, evalLoop(sys, sys.fs / 2));
+    else if (sys.custom && sys.Td === 0 && sys.G.zeros.length + sys.K.zeros.length === sys.G.poles.length + sys.K.poles.length) {
+      const k = sys.G.k * sys.K.k;
+      edge(Infinity, [Math.log(Math.abs(k)), k < 0 ? Math.PI : 0]);
+    }
     const worst = crossings.reduce((a, b) => (!a || b.pm < a.pm ? b : a), null);
-    const gm = phaseCross.reduce((a, b) => (!a || Math.abs(b.gm) < Math.abs(a.gm) ? b : a), null);
+    const nearest = (list) => list.reduce((a, b) => (!a || Math.abs(b.gm) < Math.abs(a.gm) ? b : a), null);
+    const up = nearest(phaseCross.filter((c) => c.gm >= 0)), down = nearest(phaseCross.filter((c) => c.gm < 0));
+    const gm = stable ? up : down || up, low = stable ? down : null;
     return {
       crossings, phaseCross,
       fc: crossings.length ? crossings[crossings.length - 1].f : null,
       pm: worst ? worst.pm : null, fPm: worst ? worst.f : null,
-      gm: gm ? gm.gm : Infinity, fGm: gm ? gm.f : null,
+      phasePm: worst ? [stable ? 360 * Math.round((worst.phase + 180) / 360) - 180 : -180, worst.phase] : null,
+      gm: gm ? gm.gm : Infinity, fGm: gm ? gm.f : null, gmLow: low ? -low.gm : Infinity,
     };
   }
 
@@ -295,18 +346,8 @@
   /** 采样系统一个周期的精确映射。状态：[对象 x, 控制器 xk, 已算出未生效的 u(最旧在前)]。 */
   function closedDigital(sys) {
     const p = sys.plant, n = p.A.length, K = Comp.toSS(sys.ctrl), m = K.A.length;
-    const total = sys.Td / sys.Ts, d = Math.floor(total + 1e-9), frac = Math.max(0, total - d);
-    let Phi, Gold, Gnew, seg1 = null, seg2 = null;
-    if (discretePlant(sys)) {
-      Phi = p.A; Gold = p.Bd.map(() => 0); Gnew = p.Bd;
-    } else {
-      const B = p.Bd.map((v, i) => [v, p.Bo[i]]);
-      seg1 = frac > 1e-9 ? M.discretize(p.A, B, frac * sys.Ts) : null;
-      seg2 = M.discretize(p.A, B, (1 - (seg1 ? frac : 0)) * sys.Ts);
-      Phi = seg1 ? M.matMul(seg2.Phi, seg1.Phi) : seg2.Phi;
-      Gold = seg1 ? M.matVec(seg2.Phi, seg1.Gam.map((r) => r[0])) : p.Bd.map(() => 0);
-      Gnew = seg2.Gam.map((r) => r[0]);
-    }
+    const { d, frac, seg1, seg2, Phi, Gold, Gnew } = sys.sampled
+      || { d: Math.round(sys.Td / sys.Ts), frac: 0, seg1: null, seg2: null, Phi: p.A, Gold: p.Bd.map(() => 0), Gnew: p.Bd };
     // Z 域对象的直通项作用于同一拍，需先消去代数环；连续对象采样发生在更新之前，看到的是旧 u。
     const q = d + 1, N = n + m + q, Z = M.zeros(N, N);
     const algebraic = discretePlant(sys) && d === 0;
@@ -351,9 +392,10 @@
     return { t, y };
   }
 
+  const MAX_CYCLES = 6000;
   function stepDigital(sys, cl, amp, tEnd) {
     const p = sys.plant, { K, d } = cl, t = [], y = [], dp = discretePlant(sys);
-    const cycles = Math.min(6000, Math.max(10, Math.ceil(tEnd / sys.Ts)));
+    const cycles = Math.min(MAX_CYCLES, Math.max(10, Math.ceil(tEnd / sys.Ts)));
     const dot = (c, x) => { let s = 0; for (let i = 0; i < x.length; i++) s += c[i] * x[i]; return s; };
     let x = new Array(p.A.length).fill(0), xk = new Array(K.A.length).fill(0);
     const q = new Array(d + 1).fill(0);
@@ -375,13 +417,34 @@
     return { t, y };
   }
 
-  function stepMetrics(t, y) {
+  /** 单位扰动下输出偏差的精确稳态值；补偿器含积分器时测量偏差必为 0。 */
+  function steadyState(sys) {
+    let K0 = sys.comp.gain;
+    for (const s of sys.comp.sections) K0 *= s.b0 / s.a0;
+    if (sys.custom) {
+      // 先按直流处的净积分阶次定性，避免零极点相消时出现 0/0
+      const at = sys.custom.discrete ? 1 : 0, dist = (r) => Math.hypot(at - r[0], r[1]);
+      const order = countDc(sys.G.poles, at) + countDc(sys.K.poles, sys.digital) - countDc(sys.G.zeros, at);
+      if (order !== 0) return order > 0 ? 0 : 1;
+      let L0 = sys.G.k * sys.comp.gain;
+      for (const s of sys.comp.sections) L0 *= s.a0 === 0 ? s.b0 : s.b0 / s.a0;
+      for (const [list, e] of [[sys.G.zeros, 1], [sys.G.poles, -1]]) for (const r of list) if (dist(r) > 0) L0 *= Math.pow(dist(r), e) * (r[1] === 0 && r[0] > at ? -1 : 1);
+      return 1 / (1 + L0);
+    }
+    const p = sys.plant, dot = (c, x) => c.reduce((s, v, i) => s - v * x[i], 0);
+    const xu = M.solve(p.A, p.Bd), xo = M.solve(p.A, p.Bo);
+    const yu = dot(p.Cy, xu) + p.Dyu, yo = dot(p.Cy, xo) + p.Dyo;
+    const u = isFinite(K0) ? -K0 * yo / (1 + K0 * yu) : -yo / yu;
+    return (dot(p.Cv, xu) + p.Dvu) * u + dot(p.Cv, xo) + p.Dvo;
+  }
+
+  /** end 为稳态值；窗口内未进入 ±5% 带时 settle 为 null。 */
+  function stepMetrics(t, y, end) {
     let pk = 0, ip = 0;
     for (let i = 0; i < y.length; i++) if (Math.abs(y[i]) > Math.abs(pk)) { pk = y[i]; ip = i; }
-    let is = 0;
-    const end = y[y.length - 1];
+    let is = -1;
     for (let i = y.length - 1; i >= 0; i--) if (Math.abs(y[i] - end) > 0.05 * Math.abs(pk)) { is = i; break; }
-    return { peak: pk, tPeak: t[ip], settle: t[Math.min(is + 1, t.length - 1)], final: end };
+    return { peak: pk, tPeak: t[ip], settle: is + 1 < t.length ? t[is + 1] : null, final: end };
   }
 
   // ---------- Middlebrook ----------
@@ -425,8 +488,8 @@
       magDb.push(v[0] * k); phase.push(v[1] * DEG);
       clDb.push(20 * Math.log10(C.abs(C.div(T, C.add([1, 0], T)))));
     }
-    const mar = margins(sys, f, ln, ph);
     const cl = sys.digital ? closedDigital(sys) : closedAnalog(sys), dom = dominant(sys, cl);
+    const mar = margins(sys, f, ln, ph, !dom.unstable);
     let tEnd;
     if (dom.unstable) tEnd = 15 / (mar.fc || f[Math.floor(f.length / 2)]);
     else {
@@ -439,16 +502,20 @@
     if (sys.custom) st.y = st.y.map((v) => 1 - v);
     const rhpz = sys.G.zeros.filter((z) => z[1] >= 0 && (discretePlant(sys) ? C.abs(z) > 1 + 1e-9 : z[0] > 1e-9 * C.abs(z)))
       .map((z) => (discretePlant(sys) ? null : C.abs(z) / TWO_PI));
-    if (mar.crossings.length > 1) sys.warnings.push('存在多个增益穿越点，PM 取其中最小值');
+    if (sys.digital && tEnd > MAX_CYCLES * sys.Ts) sys.warnings.push('阶跃仿真只计算前 ' + MAX_CYCLES + ' 个采样周期，时间窗已截短');
+    if (sys.custom && countDc(sys.G.zeros, discretePlant(sys)) && countDc(sys.G.poles, discretePlant(sys)) + countDc(sys.K.poles, sys.digital)) {
+      sys.warnings.push('零点与积分器在直流处相消：被抵消的模态不衰减，因此判为不稳定');
+    }
+    if (mar.crossings.length > 1) sys.warnings.push('存在多个增益穿越点，PM 取离 −180° 最近的一个');
     if (!mar.fc) sys.warnings.push('显示频段内没有 0 dB 穿越');
     return {
       sys, f, magDb, phase, clDb, margins: mar, stable: !dom.unstable, warnings: sys.warnings,
       op: sys.op, rhpz: rhpz.filter((v) => v !== null), nmp: rhpz.length > 0,
       idealRhpz: sys.conv && cfg.topology.type !== 'llc' ? LP.topologies.idealRhpz(cfg.topology.type, cfg.topology.params, sys.op) : null,
-      step: Object.assign(st, { amp, kind: sys.custom ? 'reference' : 'load' }, stepMetrics(st.t, sys.custom ? st.y.map((v) => v - 1) : st.y)),
+      step: Object.assign(st, { amp, kind: sys.custom ? 'reference' : 'load' }, stepMetrics(st.t, sys.custom ? st.y.map((v) => v - 1) : st.y, (sys.custom ? -1 : amp) * steadyState(sys))),
       pz: {
         digital: sys.digital, closed: cl.poles,
-        plantPoles: sys.G.poles, plantZeros: sys.G.zeros, plantDomain: discretePlant(sys) ? 'z' : 's',
+        sampled: sys.sampled ? sys.sampled.G : null, plantPoles: sys.G.poles, plantZeros: sys.G.zeros, plantDomain: discretePlant(sys) ? 'z' : 's',
         ctrlPoles: sys.K.poles, ctrlZeros: sys.K.zeros,
         ctrlPolesS: sys.Kanalog.poles, ctrlZerosS: sys.Kanalog.zeros,
       },

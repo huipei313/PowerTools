@@ -90,7 +90,13 @@
       g.textAlign = 'right'; g.textBaseline = 'middle';
       for (const v of ty.major) g.fillText(fy(v), rx - 5, Math.min(ry + rh - 4, Math.max(ry + 5, m.Y(v))));
       if (o.unitX) { g.textBaseline = 'bottom'; g.fillText(o.unitX, rx + rw - 5, ry + rh - 4); }
-      if (o.unitY) { g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(o.unitY, rx + 6, ry + 5); }
+      if (o.unitY) {
+        const w = g.measureText(o.unitY).width + 8;
+        g.fillStyle = 'rgba(6,9,10,.82)';
+        g.fillRect(rx + 4, ry + 3, w, 15);
+        g.fillStyle = COL.text; g.textAlign = 'left'; g.textBaseline = 'top';
+        g.fillText(o.unitY, rx + 8, ry + 5);
+      }
       return m;
     }
 
@@ -132,10 +138,11 @@
       if (py >= ry && py <= ry + rh) this.rule(rx, py, rx + rw, py, color, dash);
     }
 
-    text(s, x, y, color, maxX) {
+    /** 右侧放不下时翻到左侧；gap 为 x 与锚点的间距。 */
+    text(s, x, y, color, maxX, gap) {
       const g = this.g, w = g.measureText(s).width;
       g.textBaseline = 'middle'; g.textAlign = 'left';
-      const px = maxX && x + w > maxX - 2 ? x - w - 8 : x;
+      const px = maxX && x + w > maxX - 2 ? x - w - 2 * (gap || 4) : x;
       g.fillStyle = 'rgba(6,9,10,.78)'; g.fillRect(px - 2, y - 7, w + 4, 14);
       g.fillStyle = color || COL.text; g.fillText(s, px, y);
     }
@@ -157,13 +164,13 @@
     enableDrag(onDrag) {
       let active = null;
       const pos = (e) => { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-      const hit = (x, y) => {
-        let best = null, bd = 14;
+      const hit = (x, y, touch) => {
+        let best = null, bd = touch ? 24 : 14;
         for (const h of this.handles) { const d = Math.hypot(h.x - x, h.y - y); if (d < bd) { bd = d; best = h; } }
         return best;
       };
       this.cv.addEventListener('pointerdown', (e) => {
-        active = hit(...pos(e));
+        active = hit(...pos(e), e.pointerType === 'touch');
         if (!active) return;
         e.preventDefault();
         try { this.cv.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件没有可捕获的指针 */ }

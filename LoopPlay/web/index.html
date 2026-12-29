@@ -16,7 +16,8 @@
     <button role="tab" data-tab="audio" aria-selected="false">听觉实验室</button>
   </nav>
   <p class="source">计算模型 / 数值仿真，非硬件实测</p>
-  <output id="frame" title="最近一次重算与重绘耗时，16.7 ms 以内即可维持 60 fps">– ms</output>
+  <a id="portal-link" class="small" hidden>← 门户</a>
+  <output id="frame" title="最近一次重算与重绘耗时，16.7 ms 以内即可维持 60 fps">帧耗时 – ms</output>
 </header>
 
 <main id="loop-view">
@@ -30,7 +31,7 @@
       <input id="preset-file" type="file" accept=".json,application/json" hidden>
     </section>
     <section><h2>功率级 / 对象</h2><select id="topo" aria-label="拓扑"></select><div id="topo-fields"></div></section>
-    <section>
+    <section id="comp-box">
       <h2>补偿器</h2>
       <div class="row"><select id="comp" aria-label="补偿器类型"></select><select id="comp-form" aria-label="参数形式"></select></div>
       <div id="comp-fields"></div>
@@ -56,8 +57,9 @@
     <div id="error" role="alert" hidden></div>
     <div id="metrics" class="metrics"></div>
     <div id="warnings" role="status"></div>
+    <p id="compare" class="hint" hidden></p>
     <div class="plots">
-      <figure class="bode"><figcaption>Bode 图<span class="legend"><i class="c1"></i>开环<i class="c2"></i>闭环<i class="c3"></i>相位</span></figcaption><canvas id="cv-bode" aria-label="Bode 图"></canvas></figure>
+      <figure class="bode"><figcaption>Bode 图<span class="legend"><i class="c1"></i>开环<i class="c2"></i>闭环<i class="c3"></i>相位</span><button id="pin" class="small" aria-pressed="false" title="把当前曲线留作虚线，便于对比调参前后或切换方案前后的差别">固定对比</button></figcaption><canvas id="cv-bode" aria-label="Bode 图"></canvas></figure>
       <figure><figcaption>零极点<span class="seg small" id="pz-mode"></span></figcaption><canvas id="cv-pz" aria-label="零极点分布"></canvas></figure>
       <figure><figcaption><span id="step-title">负载阶跃响应</span></figcaption><canvas id="cv-step" aria-label="时域阶跃响应"></canvas></figure>
       <figure><figcaption><span id="aux-title">补偿器实现</span><span class="seg small" id="aux-mode"></span></figcaption><canvas id="cv-aux" aria-label="LLC 增益或阻抗曲线"></canvas><div id="aux-text"></div></figure>

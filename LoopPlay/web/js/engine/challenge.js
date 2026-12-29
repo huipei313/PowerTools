@@ -40,7 +40,7 @@
     const sys = LP.loop.assemble(c);
     pz.fi = Math.exp(-LP.loop.evalLoop(sys, fc)[0]);
     const a = LP.loop.analyze(c, { points: 200 });
-    if (!a.stable || a.margins.crossings.length !== 1 || !(a.margins.pm >= level.pmFloor + 3) || !(a.margins.gm > level.gmFloor + 1)) return null;
+    if (!a.stable || a.margins.crossings.length !== 1 || !(a.margins.pm >= level.pmFloor + 3) || !(a.margins.gm > level.gmFloor + 1) || a.margins.gmLow < a.margins.gm) return null;
     LP.compensator.pzToRc(type, pz, level.R1);
     return { fc: a.margins.fc, pm: a.margins.pm, gm: a.margins.gm, peak: Math.abs(a.step.peak), rh };
   }
@@ -92,7 +92,7 @@
     add('stable', '闭环稳定', a.stable, a.stable ? '稳定' : '不稳定', '全部闭环极点稳定', '');
     add('fc', '穿越频率', fc !== null && fc >= g.fcMin && fc <= g.fcMax, fc, [g.fcMin, g.fcMax], 'Hz');
     add('pm', '相位裕量', m.pm !== null && m.pm >= g.pmMin, m.pm, g.pmMin, '°');
-    if (g.gmMin) add('gm', '增益裕量', m.gm >= g.gmMin, m.gm, g.gmMin, 'dB');
+    if (g.gmMin) { const gm = Math.min(m.gm, m.gmLow); add('gm', '增益裕量（升/降）', gm >= g.gmMin, gm, g.gmMin, 'dB'); }
     if (g.rhpzRatio && a.rhpz.length) {
       const q = fc / Math.min(...a.rhpz);
       add('rhpz', '抗 RHPZ：fc/fRHPZ', fc !== null && q <= g.rhpzRatio, q, g.rhpzRatio, '');
@@ -110,6 +110,16 @@
 
   function emptyStats() { return { played: 0, submits: 0, wins: 0, streak: 0, bestStreak: 0, total: 0, levels: {} }; }
 
+  /** 校正来自本地存储的统计，损坏或缺失的字段归零。 */
+  function restoreStats(raw) {
+    const s = emptyStats(), src = raw && typeof raw === 'object' ? raw : {}, count = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
+    for (const k of Object.keys(s)) if (k !== 'levels') s[k] = count(src[k]);
+    for (const [id, l] of Object.entries(src.levels || {})) {
+      if (id !== '__proto__' && l && typeof l === 'object') s.levels[id] = { played: count(l.played), wins: count(l.wins), best: count(l.best), bestTime: Number.isFinite(l.bestTime) ? l.bestTime : null };
+    }
+    return s;
+  }
+
   function record(stats, ev) {
     const s = JSON.parse(JSON.stringify(stats)), l = s.levels[ev.level] = s.levels[ev.level] || { played: 0, wins: 0, best: 0, bestTime: null };
     if (ev.type === 'start') { s.played++; l.played++; }
@@ -124,5 +134,5 @@
     return s;
   }
 
-  LP.challenge = { generate, judge, score, rng, emptyStats, record };
+  LP.challenge = { generate, judge, score, rng, emptyStats, restoreStats, record };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -98,4 +98,6 @@ def run_js(body: str, payload: object = None, **kw) -> object:
 
 
 if __name__ == "__main__":
-    print(json.dumps(run_js(sys.stdin.read()), ensure_ascii=False, indent=1))
+    result = run_js(sys.stdin.buffer.read().decode("utf-8"))
+    sys.stdout.reconfigure(errors="replace")
+    print(json.dumps(result, ensure_ascii=False, indent=1))

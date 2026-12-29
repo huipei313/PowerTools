@@ -4,7 +4,7 @@
   const LP = root.LP, UI = LP.ui, { el, si, store } = UI, Ch = LP.challenge;
   const $ = (id) => document.getElementById(id), KEY = 'loopplay.stats.v1';
   const st = { level: LP.levels[0], game: null, attempts: 0, t0: 0, done: false };
-  let stats = store.get(KEY, Ch.emptyStats());
+  let stats = Ch.restoreStats(store.get(KEY, null));
 
   function save(ev) { stats = Ch.record(stats, ev); store.set(KEY, stats); showStats(); }
 
@@ -38,9 +38,11 @@
   function status(text, cls) { $('ch-status').textContent = text; $('ch-status').className = cls || ''; }
 
   function start() {
-    const raw = $('seed').value.trim(), seed = /^\d+$/.test(raw) ? Number(raw) % 4294967296 : Math.floor(Math.random() * 1e9);
+    const raw = $('seed').value.trim(), seed = /^\d+$/.test(raw) ? Number(BigInt(raw) % 4294967296n) : Math.floor(Math.random() * 1e9);
     try { st.game = Ch.generate(st.level, seed); } catch (e) { status(e.message, 'alarm-t'); return; }
-    st.attempts = 0; st.done = false; st.t0 = Date.now();
+    st.game.level = st.level; st.attempts = 0; st.done = false; st.t0 = Date.now();
+    document.querySelector('#loop-view .plots')?.classList.remove('stale');
+    UI.loopView.pin(null);
     UI.loopView.setConfig(st.game.config);
     UI.loopView.setLocked(true);
     UI.loopView.setGoals(st.game.goals);
@@ -55,32 +57,40 @@
     st.attempts++;
     const r = Ch.judge(a, st.game.goals), secs = (Date.now() - st.t0) / 1000;
     showGoals(r);
-    save({ type: 'submit', level: st.level.id });
+    const lv = st.game.level;
+    save({ type: 'submit', level: lv.id });
     if (r.pass) {
-      const pts = Ch.score(st.level, st.attempts, a, st.game.goals);
+      const pts = Ch.score(lv, st.attempts, a, st.game.goals);
       st.done = true;
-      save({ type: 'win', level: st.level.id, score: pts, seconds: secs });
+      save({ type: 'win', level: lv.id, score: pts, seconds: secs });
       status('通关，得 ' + pts + ' 分（提交 ' + st.attempts + ' 次，用时 ' + Math.round(secs) + ' s）', 'ok-t');
     } else status('第 ' + st.attempts + ' 次提交未达标，继续调节', 'warn-t');
     buttons();
   }
 
-  function giveup() { st.done = true; save({ type: 'giveup', level: st.level.id }); status('已放弃本关，连胜清零'); buttons(); }
+  function giveup() { st.done = true; save({ type: 'giveup', level: st.game.level.id }); status('已放弃本关，连胜清零'); buttons(); }
 
   function buttons() { const play = !!st.game && !st.done; $('ch-submit').disabled = !play; $('ch-giveup').disabled = !play; }
 
   let bench = null;
   function enter() {
-    bench = UI.loopView.config();
+    bench = UI.loopView.config(); UI.loopView.pin(null);
     $('challenge-box').hidden = false; $('preset-box').hidden = true;
-    if (st.game) { UI.loopView.setConfig(st.saved || st.game.config); UI.loopView.setLocked(true); UI.loopView.setGoals(st.game.goals); }
+    if (st.game) {
+      document.querySelector('#loop-view .plots')?.classList.remove('stale');
+      UI.loopView.setConfig(st.saved || st.game.config); UI.loopView.setLocked(true); UI.loopView.setGoals(st.game.goals);
+    } else {
+      document.querySelector('#loop-view .plots')?.classList.add('stale');
+      status(st.level.desc + '。点击“生成新关卡”开始挑战');
+    }
     showStats();
   }
 
   function leave() {
     if (st.game) st.saved = UI.loopView.config();
+    document.querySelector('#loop-view .plots')?.classList.remove('stale');
     $('challenge-box').hidden = true; $('preset-box').hidden = false;
-    UI.loopView.setLocked(false); UI.loopView.setGoals(null);
+    UI.loopView.setLocked(false); UI.loopView.setGoals(null); UI.loopView.pin(null);
     if (bench) UI.loopView.setConfig(bench);
   }
 
