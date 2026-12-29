@@ -55,6 +55,8 @@
     ok(peak("spring") < 12.6, "短地弹簧几乎没有振铃");
     ok(Math.abs(peak("diff") - 12) < 0.01, "差分探头没有地线振铃");
     ok(shot("pwm", "long_clip", { ...quiet, edge_ns: 2000 }).stats.max < 12.1, "慢沿不激起振铃");
+    for (const probe of Object.keys(Waves.PROBES)) ok(shot("ripple", probe).stats.max > 5.9, `${probe} 能看到开关尖峰`);
+    ok(shot("ripple", "diff").stats.min < 4.1, "开关尖峰正负成对");
     ok(Math.abs(shot("sine", "diff").stats.max - 0.5) < 0.01, "正弦削顶");
     ok(shot("ramp", "diff").stats.max > 2.8, "磁饱和电流上翘");
     ok(Math.abs(shot("hiccup", "diff").stats.max - 5) < 0.01, "打嗝平台");
@@ -62,6 +64,25 @@
     ok(Waves.build({ type: "uart", ...samples.uart }).f(9.5 / 115200 + 1 / 115200) < 0.01, "UART 停止位错误");
     const slowClock = { type: "i2c", line: "scl", bytes: [0x90], freq: 4e5, high: 3.3, low: 0.05, rise_tau: 3.3e-6, ack: false };
     ok(Waves.capture(slowClock, "diff", 8e-6, 1.5e-5, 400).stats.max < 1.3, "I2C 上拉过弱时高电平达不到门限");
+  }
+
+  function manyEdges() {
+    const flat = (span, columns) => {
+      const { max } = Waves.capture({ type: "pwm", freq: 5e5, duty: 0.5, low: 0, high: 12 }, "long_clip", 0, span, columns);
+      return Math.min(...max);
+    };
+    ok(flat(10e-3, 800) > 13, "长窗口内每一列都有沿上的振铃峰值");
+    ok(flat(10, 400) > 13, "极长窗口同样完整");
+    const edge = Waves.biggestEdge({ type: "pwm", freq: 5e5, duty: 0.5, low: 0, high: 12 }, 10e-3);
+    ok(edge >= 2e-4 && edge < 2.02e-4, "跳到边沿取窗口左侧第一个最大沿");
+  }
+
+  function symbols() {
+    for (const [kind, pins] of Object.entries(DebugER.SCHEMA.symbols)) {
+      if (kind === "ic") continue;
+      const drawn = Object.keys(DebugER.Schematic.PINS[kind] || {});
+      ok(drawn.sort().join() === [...pins].sort().join(), `${kind} 的引脚与 schema 一致`);
+    }
   }
 
   function engine() {
@@ -94,6 +115,14 @@
         const results = scope.probes.map((probe) => session.measure({ instrument: "scope", probe, node: w.node, ref: w.ground }).status);
         ok(results.includes("ok"), `${c.id} 能测到 ${w.node}/${w.ground}`);
       }
+      const defined = (a, b) => scope.waves.some((w) => w.node === a && w.ground === b);
+      const dynamic = (id) => scope.waves.some((w) => w.node === id);
+      const guessed = c.topology.nodes.flatMap(({ id: node }) => c.topology.nodes.filter(({ id: ref }) => {
+        if (node === ref || defined(node, ref) || !(dynamic(node) || dynamic(ref))) return false;
+        return new Engine.Session(c).read({ instrument: "scope", probe: "diff", node, ref }) !== null;
+      }));
+      ok(guessed.length === 0, `${c.id} 不会给动态节点编造直线波形`);
+
       const session = new Engine.Session(c);
       for (let i = 0; i < c.budget; i++) session.spend(1);
       ok(session.measure({ instrument: "thermal" }).status === "exhausted", `${c.id} 步数用完后不能再测`);
@@ -240,6 +269,8 @@
   try {
     conformance();
     waves();
+    manyEdges();
+    symbols();
     engine();
     playThrough();
     wrongbook();

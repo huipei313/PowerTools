@@ -65,7 +65,8 @@ DebugER.Rules = (function () {
       case "bool":
         return typeof v === "boolean" ? null : "应为 true / false";
       case "point":
-        return Array.isArray(v) && v.length === 2 && v.every(isNum) ? null : "应为 [x, y] 两个数字";
+        if (!Array.isArray(v) || v.length !== 2 || !v.every(isNum)) return "应为 [x, y] 两个数字";
+        return "gt" in spec && Math.min(...v) <= spec.gt ? "宽和高都必须大于 0" : null;
     }
     if (!isNum(v)) return "应为数字";
     if (spec.t === "int" && !Number.isInteger(v)) return "应为整数";
@@ -281,7 +282,7 @@ DebugER.Rules = (function () {
     for (const id of Object.keys(answer.why_not)) {
       if (!causes.includes(id) || id === answer.cause) add(`answer.why_not.${id}`, "只能解释存在的错误选项");
     }
-    if (Object.values(c.scoring).reduce((a, b) => a + b, 0) !== 100) add("scoring", "四项权重之和必须为 100");
+    if (Math.abs(Object.values(c.scoring).reduce((a, b) => a + b, 0) - 100) > 1e-6) add("scoring", "四项权重之和必须为 100");
     if (answer.evidence.length > c.budget) add("answer.evidence", "关键证据数量超过了测量步数预算");
     answer.evidence.forEach((e, i) => {
       const problem = evidenceProblem(e);
@@ -296,10 +297,14 @@ DebugER.Rules = (function () {
 
     function evidenceProblem(e) {
       if (!has(inst, e.instrument)) return "该病例没有提供这种仪器";
-      if (e.instrument === "thermal") return null;
+      if (e.instrument === "thermal") {
+        return firstHazard(c, { instrument: "thermal" }) ? "该测量会触发危险规则" : null;
+      }
       if (e.instrument === "psu") {
-        const known = !has(e, "limit") || inst.psu.limits.some((s) => s.amps === e.limit);
-        return known ? null : "limit 不是已定义的限流档位";
+        const limits = inst.psu.limits.map((s) => s.amps);
+        if (has(e, "limit") && !limits.includes(e.limit)) return "limit 不是已定义的限流档位";
+        const usable = has(e, "limit") ? [e.limit] : limits;
+        return usable.every((limit) => firstHazard(c, { instrument: "psu", limit })) ? "该测量会触发危险规则" : null;
       }
       const { node, ref } = e;
       if (!nodes.has(node) || !nodes.has(ref) || node === ref) return "需要提供两个不同且存在的节点 node / ref";

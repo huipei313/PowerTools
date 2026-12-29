@@ -76,7 +76,10 @@ DebugER.Engine = (function () {
         return { status: "shorted", message: "普通探头的地线就是大地。这个节点不是地，信号被短接，波形没有意义。" };
       }
       const view = this.read(action);
-      if (!view) return { status: "nodata", message: "这个组合没有有意义的读数，请换参考点或档位。本次不计步。" };
+      if (!view) {
+        const advice = action.instrument === "scope" ? "波形，请换参考点，或对调两端再试" : "读数，请换测试点或档位";
+        return { status: "nodata", message: `本病例没有提供这两点之间的${advice}。本次不计步。` };
+      }
       this.spend(1);
       this.seen.set(Session.key(action), action);
       this.log.push({ action, status: "ok", view });
@@ -115,7 +118,7 @@ DebugER.Engine = (function () {
       const g = groups.find((x) => inGroup(x, node) && inGroup(x, ref));
       if (!g) return null;
       const level = (id) => (id === g.ref ? 0 : g.values[id]);
-      const jitter = (id) => (g.jitter && g.jitter[id]) || 0;
+      const jitter = (id) => (g.jitter && Object.hasOwn(g.jitter, id) ? g.jitter[id] : 0);
       return { value: level(node) - level(ref), jitter: Math.max(jitter(node), jitter(ref)) };
     }
 
@@ -124,8 +127,8 @@ DebugER.Engine = (function () {
       const view = { kind: "scope", probe: a.probe };
       const found = waves.find((w) => w.node === a.node && w.ground === a.ref);
       if (found) return { ...view, wave: found.wave, window: found.window, trigger: found.trigger };
-      // 只有静态节点才能用直流电位代替波形，否则会把动态节点误显示成平线
-      if (waves.some((w) => [w.node, w.ground].includes(a.node))) return null;
+      // 只有两端都是静态节点才能用直流电位代替波形，否则会把动态节点误显示成平线
+      if (waves.some((w) => [w.node, w.ground].includes(a.node) || w.node === a.ref)) return null;
       const v = this.potential(a.node, a.ref);
       if (!v || v.jitter) return null;
       return { ...view, wave: { type: "dc", level: v.value, noise: 0.004 }, window: 1e-3 };

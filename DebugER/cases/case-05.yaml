@@ -93,12 +93,12 @@ options:
     - {id: addr-wrong, text: 主机发送的从机地址与传感器实际地址不一致}
     - {id: cable-open, text: 排线中 SCL 或 SDA 有一芯断路或压接不良}
     - {id: level-mismatch, text: 传感器与主机电平不匹配，高电平被钳位在较低电压}
-    - {id: slave-stuck, text: 传感器上电异常，内部一直拉低 SDA 占住总线}
+    - {id: slave-stuck, text: 传感器上电时序异常，内部状态机卡死，一直拉低 SDA 占住总线}
   fixes:
     - {id: pullup-1k, text: 把上拉电阻减小到约 1 kΩ，并核对灌电流不超过 3 mA}
     - {id: bus-buffer, text: 在长线一端增加带边沿加速的 I2C 缓冲器，隔离电缆电容}
-    - {id: retry-more, text: 在固件里把失败重试次数增加到 10 次}
-    - {id: add-cap, text: 在 SCL 与 SDA 上各并联 1 nF 滤波电容}
+    - {id: retry-more, text: 在固件里把失败重试次数增加到 10 次，并延长每次的超时时间}
+    - {id: add-cap, text: 在 SCL 与 SDA 上各并联 1 nF 电容，滤除长线引入的干扰}
     - {id: change-addr, text: 改接传感器地址脚，并修改固件中的地址}
 
 scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}

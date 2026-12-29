@@ -32,7 +32,7 @@
       "topology": {
         "t": "obj",
         "f": {
-          "size": {"t": "point"},
+          "size": {"t": "point", "gt": 0},
           "nodes": {"t": "list", "min": 2, "of": {"t": "ref", "n": "node"}},
           "components": {"t": "list", "min": 1, "of": {"t": "ref", "n": "component"}}
         }
@@ -100,7 +100,7 @@
         "value?": {"t": "str"},
         "info?": {"t": "str"},
         "label_side?": {"t": "enum", "v": ["left", "right", "top", "bottom"]},
-        "size?": {"t": "point"},
+        "size?": {"t": "point", "gt": 0},
         "sides?": {
           "t": "obj",
           "f": {
@@ -245,6 +245,7 @@
         "dc": {"level": {"t": "num"}},
         "ripple": {
           "level": {"t": "num"}, "pp": {"t": "num", "min": 0}, "freq": {"t": "num", "gt": 0},
+          "phase?": {"t": "num", "min": 0, "max": 0.999},
           "spike?": {"t": "num", "min": 0}, "edge_ns?": {"t": "num", "gt": 0}
         },
         "sine": {

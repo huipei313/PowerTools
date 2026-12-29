@@ -33,7 +33,7 @@ def check_files(files):
     for path in files:
         try:
             case = load_case(path)
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             results.append((path, None, [("", f"无法读取或解析：{error}")]))
             continue
         issues = validate(case)

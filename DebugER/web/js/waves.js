@@ -53,13 +53,17 @@ DebugER.Waves = (function () {
 
     ripple(w) {
       const T = 1 / w.freq;
-      const f = (t) => {
-        const p = mod(t, T) / T;
-        return w.level + w.pp * (p < 0.5 ? 2 * p - 0.5 : 1.5 - 2 * p);
-      };
+      const start = (w.phase || 0) * T;
       const spike = w.spike || 0;
       const tr = (w.edge_ns || 10) * NS;
-      return model(f, [{ t: 0, dv: spike, tr }, { t: T / 2, dv: -spike, tr }], T);
+      const needle = (dt) => spike * (dt < tr ? dt / tr : Math.exp(-(dt - tr) / (2 * tr)));
+      const f = (t) => {
+        const x = mod(t - start, T);
+        const p = x / T;
+        const triangle = p < 0.5 ? 2 * p - 0.5 : 1.5 - 2 * p;
+        return w.level + w.pp * triangle + (p < 0.5 ? needle(x) : -needle(x - T / 2));
+      };
+      return model(f, [{ t: start, dv: spike, tr }, { t: mod(start + T / 2, T), dv: -spike, tr }], T);
     },
 
     sine(w) {
@@ -242,11 +246,13 @@ DebugER.Waves = (function () {
     return { edge, dt: x + m.period - edge.t };
   }
 
-  function edgeTimes(m, t0, t1, limit = 2000) {
+  // 一列屏幕容纳多个周期时，每列只取一个周期的沿：各周期相同，峰值不变，总量有上限
+  function edgeTimes(m, t0, t1, columns) {
     const out = [];
     if (!m.edges.length) return out;
     const periodic = Number.isFinite(m.period);
-    for (let k = periodic ? Math.floor(t0 / m.period) : 0; out.length < limit; k++) {
+    const stride = periodic ? Math.max(1, Math.floor((t1 - t0) / columns / m.period)) : 1;
+    for (let k = periodic ? Math.floor(t0 / m.period) : 0; ; k += stride) {
       const base = periodic ? k * m.period : 0;
       if (base > t1) break;
       for (const e of m.edges) if (base + e.t >= t0 && base + e.t <= t1) out.push({ t: base + e.t, edge: e });
@@ -289,7 +295,7 @@ DebugER.Waves = (function () {
         put(col, v + rms * 2 * (hash(seed++) + hash(seed++) - 1));
       }
     }
-    for (const { t, edge } of edgeTimes(m, t0, t0 + span)) {
+    for (const { t, edge } of edgeTimes(m, t0, t0 + span, columns)) {
       const offsets = [edge.tr];
       if (ring) for (let k = 1; k <= 6; k++) offsets.push((k - 0.5) / (2 * ring.freq));
       for (const dt of offsets) {
@@ -307,7 +313,9 @@ DebugER.Waves = (function () {
   }
 
   function biggestEdge(wave, window) {
-    const list = edgeTimes(build(wave), window * 0.02, window);
+    const m = build(wave);
+    const from = window * 0.02;
+    const list = edgeTimes(m, from, Math.min(window, from + m.period), 1);
     return list.reduce((best, e) => (!best || Math.abs(e.edge.dv) > Math.abs(best.edge.dv) ? e : best), null)?.t ?? null;
   }
 

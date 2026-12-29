@@ -23,6 +23,8 @@ _AMBIGUOUS = re.compile(
 )
 _BLOCK = re.compile(r"[|>]-?")
 _QUOTE_LEAD = " [{,:"
+_FLOW_AFTER_COLON = (" ", ",", "]", "}")
+_MAX_DEPTH = 50
 
 
 def _strip_comment(text):
@@ -64,6 +66,7 @@ class _Parser:
     def __init__(self, text):
         self.lines = text.removeprefix("\ufeff").replace("\r\n", "\n").split("\n")
         self.i = 0
+        self.depth = 0
 
     def fail(self, message, line=None):
         raise YamlError(message, (self.i if line is None else line) + 1)
@@ -93,13 +96,19 @@ class _Parser:
         return value
 
     def block(self, indent):
+        self.depth += 1
+        if self.depth > _MAX_DEPTH:
+            self.fail(f"嵌套超过 {_MAX_DEPTH} 层")
         content = self.peek()[1]
         if content == "-" or content.startswith("- "):
-            return self.sequence(indent)
-        if self.split_key(content) is not None:
-            return self.mapping(indent)
-        self.i += 1
-        return self.value(content, indent - 1)
+            value = self.sequence(indent)
+        elif self.split_key(content) is not None:
+            value = self.mapping(indent)
+        else:
+            self.i += 1
+            value = self.value(content, indent - 1)
+        self.depth -= 1
+        return value
 
     def split_key(self, content):
         if content[0] in "[{":
@@ -251,43 +260,48 @@ class _Parser:
         return text
 
     def flow(self, text, line):
-        while not self.flow_closed(text):
+        parts = [text]
+        depth = self.flow_depth(text, 0, line)
+        while depth > 0:
             if self.i >= len(self.lines):
                 self.fail("行内 [] 或 {} 未闭合", line)
-            text += " " + _strip_comment(self.lines[self.i].strip())
+            parts.append(_strip_comment(self.lines[self.i].strip()))
             self.i += 1
+            depth = self.flow_depth(parts[-1], depth, self.i - 1)
+        text = " ".join(parts)
         value, end = self.flow_value(text, 0, line)
         if text[end:].strip():
             self.fail("行内结构之后有多余内容", line)
         return value
 
-    @staticmethod
-    def flow_closed(text):
-        depth = 0
+    def flow_depth(self, text, depth, line):
+        """逐行累计括号深度，返回 0 表示已闭合。"""
         i = 0
         while i < len(text):
             c = text[i]
-            if c in "\"'" and text[i - 1] in _QUOTE_LEAD:
+            if c in "\"'" and (i == 0 or text[i - 1] in _QUOTE_LEAD):
                 end = _quoted_end(text, i)
                 if end < 0:
-                    return False
+                    self.fail("行内结构中的引号未在同一行闭合", line)
                 i = end
                 continue
             if c in "[{":
                 depth += 1
+                if depth > _MAX_DEPTH:
+                    self.fail(f"嵌套超过 {_MAX_DEPTH} 层", line)
             elif c in "]}":
                 depth -= 1
                 if depth == 0:
-                    return True
+                    return 0
             i += 1
-        return False
+        return depth
 
     def flow_value(self, text, i, line):
-        i = self.skip(text, i)
+        i = self.skip(text, i, line)
         c = text[i]
         if c == "[":
             out = []
-            i = self.skip(text, i + 1)
+            i = self.skip(text, i + 1, line)
             while text[i] != "]":
                 item, i = self.flow_value(text, i, line)
                 out.append(item)
@@ -295,14 +309,14 @@ class _Parser:
             return out, i + 1
         if c == "{":
             out = {}
-            i = self.skip(text, i + 1)
+            i = self.skip(text, i + 1, line)
             while text[i] != "}":
                 key, i = self.flow_scalar(text, i, line, True)
                 if text[i] != ":":
                     self.fail("行内 {} 中应为 `键: 值`（含逗号的文本请加引号）", line)
                 if key in out:
                     self.fail(f"重复的键 {key}", line)
-                i = self.skip(text, i + 1)
+                i = self.skip(text, i + 1, line)
                 if text[i] in ",}":
                     out[key] = None
                 else:
@@ -311,16 +325,18 @@ class _Parser:
             return out, i + 1
         return self.flow_scalar(text, i, line, False)
 
-    @staticmethod
-    def skip(text, i):
-        while text[i] == " ":
+    def skip(self, text, i, line):
+        """只在括号内部调用，后面必然还有字符；走到末尾说明引号或括号配对有误。"""
+        while text[i : i + 1] == " ":
             i += 1
+        if i >= len(text):
+            self.fail("行内 [] 或 {} 未闭合", line)
         return i
 
     def flow_separator(self, text, i, close, line):
-        i = self.skip(text, i)
+        i = self.skip(text, i, line)
         if text[i] == ",":
-            return self.skip(text, i + 1)
+            return self.skip(text, i + 1, line)
         if text[i] != close:
             self.fail("行内结构缺少逗号或括号不匹配", line)
         return i
@@ -328,10 +344,14 @@ class _Parser:
     def flow_scalar(self, text, i, line, is_key):
         if text[i] in "\"'":
             end = _quoted_end(text, i)
-            return self.quoted(text[i:end]), self.skip(text, end)
+            if end < 0:
+                self.fail("引号未闭合", line)
+            return self.quoted(text[i:end]), self.skip(text, end, line)
         start = i
-        while text[i] not in ",[]{}" and not (text[i] == ":" and text[i + 1] in " ,]}"):
+        while i < len(text) and text[i] not in ",[]{}" and not (text[i] == ":" and text[i + 1 : i + 2] in _FLOW_AFTER_COLON):
             i += 1
+        if i >= len(text):
+            self.fail("行内 [] 或 {} 未闭合", line)
         token = text[start:i].strip()
         if not token:
             self.fail("行内结构中有空元素", line)

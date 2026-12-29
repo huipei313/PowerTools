@@ -10,6 +10,8 @@
   const INSTRUMENTS = { dmm: "万用表", scope: "示波器", thermal: "热像仪", psu: "限流电源" };
   const MODES = { dcv: "直流电压", ohm: "电阻", cont: "通断" };
   const ZOOMS = [1, 5, 25, 125];
+  const MAX_IMPORT_BYTES = 512 * 1024;
+  const MAX_ISSUES_SHOWN = 20;
 
   function h(tag, props = {}, ...children) {
     const node = document.createElement(tag);
@@ -37,16 +39,21 @@
   let audio = null;
   function tone(freq, seconds, type = "sine") {
     if (Store.muted || !window.AudioContext) return;
-    audio = audio || new AudioContext();
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.08, audio.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0005, audio.currentTime + seconds);
-    osc.connect(gain).connect(audio.destination);
-    osc.start();
-    osc.stop(audio.currentTime + seconds);
+    try {
+      audio = audio || new AudioContext();
+      if (audio.state !== "running") audio.resume().catch(() => {});
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0005, audio.currentTime + seconds);
+      osc.connect(gain).connect(audio.destination);
+      osc.start();
+      osc.stop(audio.currentTime + seconds);
+    } catch {
+      // 没有音频设备或被浏览器策略拒绝时静音继续，不能影响测量
+    }
   }
   const muteButton = document.getElementById("mute-button");
   function showMute() {
@@ -58,10 +65,18 @@
     showMute();
   });
   showMute();
+  if (/^(debug|debuger)\./i.test(location.hostname)) {
+    const portalLink = document.getElementById("portal-link");
+    if (portalLink) {
+      portalLink.href = `${location.protocol}//${location.hostname.replace(/^[^.]+\./, "")}${location.port ? `:${location.port}` : ""}/`;
+      portalLink.hidden = false;
+    }
+  }
 
   // ---- 病例架 ----
   function showHome() {
-    const list = [...cases.values()];
+    Store.refresh();
+    const list = [...cases.values()].sort((a, b) => a.difficulty - b.difficulty || a.id.localeCompare(b.id));
     const passed = list.filter((c) => Store.get(c.id)?.passed).length;
     document.title = "DebugER 硬件故障推理台";
     app.replaceChildren(
@@ -115,29 +130,45 @@
     const report = h("ul", { class: "import-report", role: "status" });
     const input = h("input", { type: "file", multiple: true, accept: ".yaml,.yml,.json", "aria-label": "选择病例文件" });
     const load = async (files) => {
+      if (!files.length) return;
       const lines = [];
-      for (const file of files) lines.push(...importCase(file.name, await file.text()));
+      for (const file of files) {
+        if (file.size > MAX_IMPORT_BYTES) {
+          lines.push({ ok: false, text: `${file.name}：超过 ${MAX_IMPORT_BYTES / 1024} KB，不像病例文件，已跳过` });
+          continue;
+        }
+        try {
+          lines.push(...importCase(file.name, await file.text()));
+        } catch {
+          lines.push({ ok: false, text: `${file.name}：无法读取，请拖入文件而不是文件夹` });
+        }
+      }
       showHome();
       document.querySelector(".import-report").replaceChildren(
         ...lines.map((l) => h("li", { class: l.ok ? "" : "bad" }, l.text))
       );
       document.getElementById("import").scrollIntoView();
     };
-    input.addEventListener("change", () => load(input.files));
+    input.addEventListener("change", () => load([...input.files]));
     const drop = h("div", { class: "drop" }, h("span", {}, "把 .yaml 或 .json 病例拖到这里，或选择文件："), input);
     drop.addEventListener("dragover", (event) => {
       event.preventDefault();
       drop.classList.add("over");
     });
-    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("dragleave", (event) => {
+      if (!drop.contains(event.relatedTarget)) drop.classList.remove("over");
+    });
     drop.addEventListener("drop", (event) => {
       event.preventDefault();
       drop.classList.remove("over");
-      load(event.dataTransfer.files);
+      load([...event.dataTransfer.files]);
     });
     return h("section", { class: "section", id: "import" },
       h("h2", {}, "导入自己的病例"),
-      h("p", {}, "文件只在本页读取，不会上传；刷新后需要重新导入。格式见 cases/SCHEMA.md。"),
+      h("p", {}, "文件只在本页读取，不会上传；刷新后需要重新导入。格式见仓库中的 cases/SCHEMA.md。"),
+      h("details", { style: "margin-top:8px" },
+        h("summary", { style: "cursor:pointer;font-size:14px" }, "查看病例 YAML 顶层必填字段"),
+        h("p", { style: "font-size:13px;margin-top:6px" }, "需包含 id、title、domain、difficulty(1–5)、budget、symptom、facts、schematic、instruments、options、answer 等字段，建议直接复制 cases/case-01.yaml 修改。")),
       drop, report);
   }
 
@@ -149,7 +180,11 @@
       return [{ ok: false, text: `${name}：无法解析，${error.message}` }];
     }
     const issues = Rules.validate(data);
-    if (issues.length) return issues.map((i) => ({ ok: false, text: `${name}：${i.path || "(文件)"} ${i.message}` }));
+    if (issues.length) {
+      const shown = issues.slice(0, MAX_ISSUES_SHOWN).map((i) => ({ ok: false, text: `${name}：${i.path || "(文件)"} ${i.message}` }));
+      const rest = issues.length - shown.length;
+      return rest ? [...shown, { ok: false, text: `${name}：另有 ${rest} 个问题未列出` }] : shown;
+    }
     const replaced = cases.has(data.id);
     cases.set(data.id, Seal.sealCase(data));
     imported.add(data.id);
@@ -256,14 +291,15 @@
     play.message = out.message || "";
     if (out.view) showView(out.view);
     else delete play.views[play.instrument];
-    if (out.status === "hazard") showHazard(out.hazard);
     if (out.view?.beep && out.view.mode === "cont") tone(2400, 0.35);
     renderRack();
     renderProgress();
+    if (out.status === "hazard") showHazard(out.hazard);
   }
 
+  // 读数与取得它的接法绑定：接法一变就不再显示，避免旧读数被当成新测试点的结果
   function showView(view) {
-    play.views[view.kind] = view;
+    play.views[view.kind] = { view, setup: JSON.stringify(currentAction()) };
     if (view.kind === "scope") play.scopeControl = { zoom: 1, center: 0.5, coupling: "DC" };
   }
 
@@ -300,10 +336,14 @@
         h("button", { type: "button", "data-value": String(value), "aria-pressed": String(value === current), onclick: () => pick(value) }, text)));
   }
 
+  function currentView() {
+    const shown = play.views[play.instrument];
+    return shown && shown.setup === JSON.stringify(currentAction()) ? shown.view : null;
+  }
+
   function set(key, value) {
     play[key] = value;
     play.message = "";
-    delete play.views[play.instrument];
     renderRack();
   }
 
@@ -317,6 +357,9 @@
       h("button", { type: "button", "aria-pressed": String(play.active === key), onclick: () => { play.active = key; renderRack(); } }, label),
       select);
   }
+
+  const controlKey = (el) =>
+    [el.tagName, el.id || Object.values(el.dataset).join() || el.getAttribute("aria-label") || el.textContent].join("|");
 
   function renderRack() {
     const { session, instrument } = play;
@@ -356,9 +399,11 @@
         disabled: Boolean(session.result) || !ready || (session.left === 0 && !repeat),
       }, repeat ? `${verb}（已测过，不计步）` : `${verb}（用 1 步）`));
     if (play.message) controls.append(h("p", { class: "message", role: "status" }, play.message));
+    else if (session.result) controls.append(h("p", { class: "message" }, "本病例已提交诊断；如需继续测量，请点击下方“重做本例”。"));
     else if (session.left === 0 && !session.result) controls.append(h("p", { class: "message" }, "测量步数已用完，请提交诊断。"));
 
     const rack = document.getElementById("rack");
+    const focused = rack.contains(document.activeElement) ? controlKey(document.activeElement) : null;
     rack.replaceChildren(
       h("div", { class: "tabs", role: "tablist" }, Object.entries(INSTRUMENTS).map(([k, name]) =>
         h("button", {
@@ -366,11 +411,14 @@
           onclick: () => { play.instrument = k; play.message = ""; renderRack(); },
         }, name))),
       controls);
-    const view = play.views[instrument];
+    const view = currentView();
     if (instrument === "dmm") rack.append(lcd(view));
     if (instrument === "scope" && view) scopeScreen(rack, view);
     if (instrument === "thermal" && view) rack.append(heatList(view));
     if (instrument === "psu" && view) rack.append(psuDisplay(view));
+
+    // 面板整体重绘后把焦点还给同一个控件，否则键盘用户每按一次都会丢失位置
+    if (focused) [...rack.querySelectorAll("button, select, input")].find((el) => controlKey(el) === focused)?.focus();
 
     play.heat.hidden = !(instrument === "thermal" && view);
     if (!play.heat.hidden) Schematic.drawHeat(play.heat, play.case, view);
@@ -511,10 +559,49 @@
     document.getElementById("diagnosis").replaceChildren(h("h2", {}, "提交诊断"), form);
   }
 
+  const textOf = (list, id) => list.find((o) => o.id === id).text;
+  const verdictOf = (r) => (r.passed ? "结案" : r.causeOk ? "根因找到了，但证据或操作还不过关" : "误诊，返修");
+
+  function waveText(view) {
+    const { max, min, avg } = Waves.capture(view.wave, view.probe, 0, view.window, 400).stats;
+    const show = (v) => Scope.engineering(v, view.wave.unit || "V");
+    return `最大 ${show(max)}，最小 ${show(min)}，平均 ${show(avg)}（窗口 ${Scope.engineering(view.window, "s")}）`;
+  }
+
+  // 供课堂交作业或实验留档。数据性质写在最前面，避免脱离页面后被当成实测记录
+  function recordText(r) {
+    const { case: c, session } = play;
+    const list = (items) => (items.length ? items.map((text) => `- ${text}`) : ["- 无"]);
+    const steps = session.log.map((entry, i) => {
+      const danger = entry.status === "hazard" ? `（${entry.hazard.title}，扣 ${entry.hazard.score} 分）` : "";
+      const reading = entry.view?.kind === "scope" ? waveText(entry.view) : summary(entry);
+      return `${i + 1}. ${describe(entry.action)}：${reading}${danger}`;
+    });
+    const fixes = (ids) => list(ids.map((id) => textOf(c.options.fixes, id)));
+    return [
+      `# 诊断记录：${c.title}`, "",
+      "> 教学模拟病例，全部读数为合成数据，非硬件实测。", "",
+      "- 学员：", `- 日期：${Store.today()}`, `- 病例：${c.id}（${c.domain}，难度 ${c.difficulty} / 5）`,
+      `- 结果：${r.grade}，${r.score} 分，${verdictOf(r)}`, `- 步数：用去 ${session.used} / ${c.budget}`, "",
+      "## 得分", "", ...list(r.parts.map((p) => `${p.label}：${Math.round(p.got)} / ${p.max}`)),
+      ...(r.penalty ? [`- 危险操作：−${r.penalty}`] : []), "",
+      "## 测量过程", "", ...(steps.length ? steps : ["没有测量。"]), "",
+      "## 我的诊断", "", `根因：${textOf(c.options.causes, r.cause)}`, "", "整改措施：", "", ...fixes(r.fixes), "",
+      "## 参考答案", "", `根因：${textOf(c.options.causes, r.answer.cause)}`, "", "整改措施：", "", ...fixes(r.answer.fixes), "",
+      "关键证据：", "", ...list(r.evidence.map((e) => `[${e.hit ? "已取得" : "未取得"}] ${evidenceName(e)}：${e.why}`)), "",
+      "## 物理机制", "", r.answer.mechanism.trim().split(/\n+/).join("\n\n"), "",
+      "## 带走的经验", "", ...list(r.answer.lessons), "",
+    ].join("\n");
+  }
+
+  function saveRecord(r) {
+    const url = URL.createObjectURL(new Blob([recordText(r)], { type: "text/markdown;charset=utf-8" }));
+    h("a", { href: url, download: `${play.case.id}-诊断记录.md` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function renderReview(r) {
     const { case: c } = play;
-    const textOf = (list, id) => list.find((o) => o.id === id).text;
-    const verdict = r.passed ? "结案" : r.causeOk ? "根因找到了，但证据或操作还不过关" : "误诊，返修";
     const ids = [...cases.keys()];
     const next = ids[ids.indexOf(c.id) + 1];
     const row = (name, value) => h("tr", {}, h("td", {}, name), h("td", {}, value));
@@ -533,7 +620,7 @@
     panel.replaceChildren(
       h("div", { class: "verdict" },
         h("div", { class: `stamp ${r.passed ? "passed" : ""}`, id: "grade" }, r.grade),
-        h("div", {}, h("h2", { tabindex: "-1" }, verdict), h("p", {}, `总分 ${r.score}，${Engine.PASS_SCORE} 分且根因正确即可结案。`))),
+        h("div", {}, h("h2", { tabindex: "-1" }, verdictOf(r)), h("p", {}, `总分 ${r.score}，${Engine.PASS_SCORE} 分且根因正确即可结案。`))),
       h("table", { class: "score-table" }, h("tbody", {},
         r.parts.map((p) => row(p.label, `${Math.round(p.got)} / ${p.max}`)),
         r.penalty ? row("危险操作", `−${r.penalty}`) : null)),
@@ -554,6 +641,7 @@
       h("div", { class: "review" }, h("h3", {}, "带走的经验"), h("ul", {}, r.answer.lessons.map((l) => h("li", {}, l)))),
       h("div", { class: "actions" },
         next ? h("button", { class: "primary", type: "button", onclick: () => openCase(next) }, "下一个病例") : null,
+        h("button", { class: "ghost", type: "button", id: "save-record", onclick: () => saveRecord(r) }, "导出诊断记录"),
         h("button", { class: "ghost", type: "button", onclick: () => openCase(c.id) }, "重做本例"),
         h("button", { class: "ghost", type: "button", onclick: showHome }, "返回病例架")));
     panel.scrollIntoView({ block: "start" });
@@ -570,8 +658,12 @@
   }
 
   document.getElementById("home-button").addEventListener("click", showHome);
+  let lastWidth = window.innerWidth;
   window.addEventListener("resize", () => {
-    if (play && play.instrument === "scope" && play.views.scope && document.getElementById("rack")) renderRack();
+    // 手机浏览器收放地址栏只改变高度，不需要重绘
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
+    if (play && play.instrument === "scope" && document.getElementById("rack")) renderRack();
   });
   // 拖拽落在投放区之外时，避免浏览器直接打开文件而丢失当前进度
   for (const type of ["dragover", "drop"]) window.addEventListener(type, (event) => event.preventDefault());

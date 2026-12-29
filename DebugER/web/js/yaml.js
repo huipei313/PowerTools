@@ -13,6 +13,7 @@ DebugER.Yaml = (function () {
     "i"
   );
   const QUOTE_LEAD = " [{,:";
+  const MAX_DEPTH = 50;
 
   const isQuote = (c) => c === '"' || c === "'";
   const isItem = (text) => text === "-" || text.startsWith("- ");
@@ -59,6 +60,7 @@ DebugER.Yaml = (function () {
     constructor(text) {
       this.lines = text.replace(/^\ufeff/, "").replace(/\r\n/g, "\n").split("\n");
       this.i = 0;
+      this.depth = 0;
     }
 
     fail(message, line = this.i) {
@@ -90,11 +92,17 @@ DebugER.Yaml = (function () {
     }
 
     block(indent) {
+      if (++this.depth > MAX_DEPTH) this.fail(`嵌套超过 ${MAX_DEPTH} 层`);
       const { content } = this.peek();
-      if (isItem(content)) return this.sequence(indent);
-      if (this.splitKey(content)) return this.mapping(indent);
-      this.i++;
-      return this.value(content, indent - 1);
+      let value;
+      if (isItem(content)) value = this.sequence(indent);
+      else if (this.splitKey(content)) value = this.mapping(indent);
+      else {
+        this.i++;
+        value = this.value(content, indent - 1);
+      }
+      this.depth--;
+      return value;
     }
 
     splitKey(content) {
@@ -226,38 +234,43 @@ DebugER.Yaml = (function () {
     }
 
     flow(text, line) {
-      while (!this.flowClosed(text)) {
+      const parts = [text];
+      let depth = this.flowDepth(text, 0, line);
+      while (depth > 0) {
         if (this.i >= this.lines.length) this.fail("行内 [] 或 {} 未闭合", line);
-        text += " " + stripComment(this.lines[this.i].trim());
+        const next = stripComment(this.lines[this.i].trim());
         this.i++;
+        parts.push(next);
+        depth = this.flowDepth(next, depth, this.i - 1);
       }
+      text = parts.join(" ");
       const [value, end] = this.flowValue(text, 0, line);
       if (text.slice(end).trim()) this.fail("行内结构之后有多余内容", line);
       return value;
     }
 
-    flowClosed(text) {
-      let depth = 0;
+    // 逐行累计括号深度，返回 0 表示已闭合；每行只扫描一次，未闭合的大文件不会拖垮页面
+    flowDepth(text, depth, line) {
       for (let i = 0; i < text.length; i++) {
         const c = text[i];
-        if (isQuote(c) && QUOTE_LEAD.includes(text[i - 1])) {
+        if (isQuote(c) && (i === 0 || QUOTE_LEAD.includes(text[i - 1]))) {
           const end = quotedEnd(text, i);
-          if (end < 0) return false;
+          if (end < 0) this.fail("行内结构中的引号未在同一行闭合", line);
           i = end - 1;
         } else if ("[{".includes(c)) {
-          depth++;
+          if (++depth > MAX_DEPTH) this.fail(`嵌套超过 ${MAX_DEPTH} 层`, line);
         } else if ("]}".includes(c) && --depth === 0) {
-          return true;
+          return 0;
         }
       }
-      return false;
+      return depth;
     }
 
     flowValue(text, i, line) {
-      i = this.skip(text, i);
+      i = this.skip(text, i, line);
       if (text[i] === "[") {
         const out = [];
-        i = this.skip(text, i + 1);
+        i = this.skip(text, i + 1, line);
         while (text[i] !== "]") {
           let item;
           [item, i] = this.flowValue(text, i, line);
@@ -268,14 +281,14 @@ DebugER.Yaml = (function () {
       }
       if (text[i] === "{") {
         const out = {};
-        i = this.skip(text, i + 1);
+        i = this.skip(text, i + 1, line);
         while (text[i] !== "}") {
           let key;
           let item = null;
           [key, i] = this.flowScalar(text, i, line, true);
           if (text[i] !== ":") this.fail("行内 {} 中应为 `键: 值`（含逗号的文本请加引号）", line);
           if (Object.hasOwn(out, key)) this.fail(`重复的键 ${key}`, line);
-          i = this.skip(text, i + 1);
+          i = this.skip(text, i + 1, line);
           if (!",}".includes(text[i])) [item, i] = this.flowValue(text, i, line);
           setKey(out, key, item);
           i = this.flowSeparator(text, i, "}", line);
@@ -285,14 +298,16 @@ DebugER.Yaml = (function () {
       return this.flowScalar(text, i, line, false);
     }
 
-    skip(text, i) {
+    // 只在括号内部调用，后面必然还有字符；走到末尾说明引号或括号配对有误
+    skip(text, i, line) {
       while (text[i] === " ") i++;
+      if (i >= text.length) this.fail("行内 [] 或 {} 未闭合", line);
       return i;
     }
 
     flowSeparator(text, i, close, line) {
-      i = this.skip(text, i);
-      if (text[i] === ",") return this.skip(text, i + 1);
+      i = this.skip(text, i, line);
+      if (text[i] === ",") return this.skip(text, i + 1, line);
       if (text[i] !== close) this.fail("行内结构缺少逗号或括号不匹配", line);
       return i;
     }
@@ -300,10 +315,12 @@ DebugER.Yaml = (function () {
     flowScalar(text, i, line, isKey) {
       if (isQuote(text[i])) {
         const end = quotedEnd(text, i);
-        return [this.quoted(text.slice(i, end)), this.skip(text, end)];
+        if (end < 0) this.fail("引号未闭合", line);
+        return [this.quoted(text.slice(i, end)), this.skip(text, end, line)];
       }
       const start = i;
-      while (!",[]{}".includes(text[i]) && !(text[i] === ":" && " ,]}".includes(text[i + 1]))) i++;
+      while (i < text.length && !",[]{}".includes(text[i]) && !(text[i] === ":" && " ,]}".includes(text[i + 1]))) i++;
+      if (i >= text.length) this.fail("行内 [] 或 {} 未闭合", line);
       const token = text.slice(start, i).trim();
       if (!token) this.fail("行内结构中有空元素", line);
       return [isKey ? token : this.plain(token, line), i];

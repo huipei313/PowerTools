@@ -11,7 +11,7 @@ import sys
 import build_cases
 import miniyaml
 import pytest
-from case_rules import ROOT, validate
+from case_rules import ROOT, SCHEMA, validate
 from fixtures import BAD_YAML, CASE_FILES, GOOD_YAML, NEGATIVE, dumps, load, negative
 from validate_cases import load_case
 
@@ -51,6 +51,12 @@ def test_cli_rejects_duplicate_ids_and_broken_yaml(tmp_path):
     assert "id 重复" in out.stdout and "无法读取或解析" in out.stdout
 
 
+def test_cli_reports_hopelessly_nested_json(tmp_path):
+    (tmp_path / "deep.json").write_text("[" * 200_000, encoding="utf-8")
+    out = run_tool("validate_cases.py", tmp_path)
+    assert out.returncode == 1 and "无法读取或解析" in out.stdout
+
+
 def test_json_case_is_accepted(tmp_path):
     path = tmp_path / "case.json"
     path.write_text(dumps(load(2)), encoding="utf-8")
@@ -85,6 +91,47 @@ def test_bundle_is_in_sync_and_answers_are_sealed():
         sealed = build_cases.seal(load_case(path))
         assert "answer" not in sealed
         assert json.loads(base64.b64decode(sealed["sealed"])) == answer
+
+
+def test_half_bridge_timing_matches_the_stated_dead_time():
+    bridge = load(4)
+    period = 1e9 / 100_000
+    high, low = _wave(bridge, "DRV_H", "SW"), _wave(bridge, "DRV_L", "GND")
+    high_on, low_on = high["phase"] * period, low["phase"] * period
+    high_off, low_off = high_on + high["duty"] * period, low_on + low["duty"] * period - period
+    assert high_on - low_off == pytest.approx(300)
+    assert low_on - high_off == pytest.approx(300)
+
+    gate, switch = _wave(bridge, "GATE_H", "SW"), _wave(bridge, "SW", "GND")
+    plateau = gate["phase"] * period + gate["t_rise"] * 1e9
+    assert plateau < switch["phase"] * period < plateau + gate["t_plateau"] * 1e9
+    assert _wave(bridge, "GATE_L", "GND")["bump_phase"] == switch["phase"]
+
+
+def test_flyback_transformer_is_volt_second_balanced():
+    flyback = load(1)
+    secondary = _wave(flyback, "SEC", "SGND")
+    off = secondary["duty"]
+    assert secondary["low"] * (1 - off) + secondary["high"] * off == pytest.approx(0, abs=0.5)
+    on = _wave(flyback, "GATE", "HGND")["duty"]
+    assert on == _wave(flyback, "CS", "HGND")["duty"] == pytest.approx(1 - off)
+
+
+def test_option_length_does_not_give_the_answer_away():
+    longest_cause = longest_fixes = 0
+    for path in CASE_FILES:
+        case = load_case(path)
+        answer, options = case["answer"], case["options"]
+        by_length = {k: [o["id"] for o in sorted(options[k], key=lambda o: -len(o["text"]))] for k in options}
+        longest_cause += by_length["causes"][0] == answer["cause"]
+        longest_fixes += set(by_length["fixes"][: len(answer["fixes"])]) == set(answer["fixes"])
+    assert longest_cause <= 2 and longest_fixes <= 2
+
+
+def test_every_wave_type_and_symbol_is_documented():
+    text = (ROOT / "cases" / "SCHEMA.md").read_text(encoding="utf-8")
+    for name in [*SCHEMA["defs"]["wave"]["cases"], *SCHEMA["symbols"]]:
+        assert f"`{name}`" in text, name
 
 
 def test_build_refuses_invalid_cases(tmp_path):

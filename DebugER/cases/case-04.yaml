@@ -65,14 +65,14 @@ instruments:
   scope:
     probes: [long_clip, spring, diff]
     waves:
-      - {node: SW, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: pwm, low: 0, high: 48, freq: 100000, duty: 0.5, phase: 0.1, edge_ns: 10, ring_freq: 2.5e+7, ring_amp: 9, ring_tau: 8.0e-8}}
-      - {node: GATE_L, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: gate_bump, low: 0, high: 12, freq: 100000, duty: 0.44, phase: 0.63, tau: 9.4e-8, bump: 3.5, bump_phase: 0.1, bump_tau: 9.4e-8, noise: 0.03}}
-      - {node: DRV_L, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: gate_bump, low: 0, high: 12, freq: 100000, duty: 0.44, phase: 0.63, tau: 6.0e-9, bump: 0.1, bump_phase: 0.1, bump_tau: 9.4e-8, noise: 0.03}}
+      - {node: SW, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: pwm, low: 0, high: 48, freq: 100000, duty: 0.5, phase: 0.093, edge_ns: 10, ring_freq: 2.5e+7, ring_amp: 9, ring_tau: 8.0e-8}}
+      - {node: GATE_L, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: gate_bump, low: 0, high: 12, freq: 100000, duty: 0.44, phase: 0.62, tau: 9.4e-8, bump: 3.5, bump_phase: 0.093, bump_tau: 9.4e-8, noise: 0.03}}
+      - {node: DRV_L, ground: GND, window: 2.0e-5, trigger: PWM 边沿, wave: {type: gate_bump, low: 0, high: 12, freq: 100000, duty: 0.44, phase: 0.62, tau: 6.0e-9, bump: 0.1, bump_phase: 0.093, bump_tau: 9.4e-8, noise: 0.03}}
       - {node: GATE_H, ground: SW, window: 2.0e-5, trigger: PWM 边沿, wave: {type: miller, low: 0, high: 11.4, plateau: 3.8, freq: 100000, duty: 0.5, phase: 0.09, t_rise: 2.0e-8, t_plateau: 5.0e-8, noise: 0.05}}
       - {node: DRV_H, ground: SW, window: 2.0e-5, trigger: PWM 边沿, wave: {type: pwm, low: 0, high: 11.4, freq: 100000, duty: 0.5, phase: 0.09, edge_ns: 8, noise: 0.05}}
-      - {node: BST, ground: SW, window: 2.0e-5, trigger: PWM 边沿, wave: {type: ripple, level: 11.4, pp: 0.2, freq: 100000, noise: 0.03}}
-      - {node: VOUT, ground: GND, window: 2.0e-5, wave: {type: ripple, level: 24.0, pp: 0.06, freq: 100000, spike: 0.4, edge_ns: 10, noise: 0.004}}
-      - {node: VBUS, ground: GND, window: 2.0e-5, wave: {type: ripple, level: 48.0, pp: 0.3, freq: 100000, spike: 3, edge_ns: 10, noise: 0.03}}
+      - {node: BST, ground: SW, window: 2.0e-5, trigger: PWM 边沿, wave: {type: ripple, level: 11.4, pp: 0.2, freq: 100000, phase: 0.593, noise: 0.03}}
+      - {node: VOUT, ground: GND, window: 2.0e-5, wave: {type: ripple, level: 24.0, pp: 0.06, freq: 100000, phase: 0.093, spike: 0.4, edge_ns: 10, noise: 0.004}}
+      - {node: VBUS, ground: GND, window: 2.0e-5, wave: {type: ripple, level: 48.0, pp: 0.3, freq: 100000, phase: 0.593, spike: 3, edge_ns: 10, noise: 0.03}}
   thermal:
     ambient: 25
     spots:
@@ -107,17 +107,17 @@ hazards:
 
 options:
   causes:
-    - {id: dead-time, text: 死区时间不足，上下管在换相时同时导通}
+    - {id: dead-time, text: 死区时间不足，上管尚未完全关断时下管已经开通，两管在换相时直通}
     - {id: boot-weak, text: 自举电容容量不足，上管栅压偏低，工作在线性区发热}
     - {id: pulldown-open, text: 下管 G-S 下拉电阻 R3 开路，栅极浮空后被误触发}
     - {id: ind-sat, text: 输出电感 L1 饱和，开关管每周期承受很大的峰值电流}
     - {id: miller-on, text: 下管关断回路阻抗过大，上管开通时的 dv/dt 把下管重新顶开}
   fixes:
     - {id: turnoff-path, text: 给 R2 增加关断加速支路（反并联肖特基串约 1 Ω），降低关断阻抗}
-    - {id: slow-high, text: 适当增大上管开通电阻，降低 SW 的 dv/dt，再权衡开关损耗}
-    - {id: longer-dead, text: 把死区时间从 300 ns 加大到 1 us}
+    - {id: slow-high, text: 适当增大上管开通电阻，降低 SW 的 dv/dt}
+    - {id: longer-dead, text: 把死区时间从 300 ns 加大到 1 us，确保上下管不会同时导通}
     - {id: lower-r3, text: 把下拉电阻 R3 从 10 kΩ 减小到 4.7 kΩ}
-    - {id: bigger-boot, text: 把自举电容从 100 nF 加大到 1 uF}
+    - {id: bigger-boot, text: 把自举电容从 100 nF 加大到 1 uF，保证上管栅极驱动电压}
 
 scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
 

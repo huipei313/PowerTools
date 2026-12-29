@@ -95,16 +95,16 @@ hazards:
 options:
   causes:
     - {id: out-swing, text: 运放输出级摆幅不足，带上后级负载后输出高电平升不上去}
-    - {id: cm-range, text: 输入电压超出运放的输入共模范围，同相端与反相端不再相等}
+    - {id: cm-range, text: 输入电压超出运放的输入共模范围，输入级失去控制}
     - {id: cap-osc, text: 运放直接驱动容性负载产生自激，平均值被钳在固定电平}
     - {id: gain-error, text: 反馈电阻 R3 阻值装错，闭环增益低于设计值}
     - {id: sensor-limit, text: 传感器带载能力不足，高量程时输出电压被负载拉低}
   fixes:
     - {id: rrio, text: 换用输入与输出都是轨到轨的同封装运放}
     - {id: scale-input, text: 在 IN+ 之前先分压，把最大输入降到 3.5 V 以下并重新标定}
-    - {id: bigger-r2, text: 把 R2 从 100 Ω 增大到 1 kΩ}
+    - {id: bigger-r2, text: 把 R2 从 100 Ω 增大到 1 kΩ，进一步隔离 ADC 的容性负载}
     - {id: change-r3, text: 把 R3 换成 10 kΩ 提高增益}
-    - {id: swap-sensor, text: 更换输出阻抗更低的传感器}
+    - {id: swap-sensor, text: 更换输出阻抗更低、带载能力更强的传感器，避免高量程压降}
 
 scoring: {cause: 40, fix: 20, evidence: 25, efficiency: 15}
 
