@@ -13,16 +13,24 @@ COMPONENTS = ("auto", "mag", "db", "deg", "re", "im")
 _NUM = r"[+-]?(?:\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?|inf(?:inity)?|nan(?:\(\w+\))?|1\.#\w+)"
 _VALUE = rf"(?:\(\s*{_NUM}\s*(?:dB)?\s*,\s*{_NUM}\s*[^\d\s)]?\s*\)|{_NUM})"
 _LONG = re.compile(
-    rf"^([A-Za-z_]\w*):\s*(.*)=\s*({_VALUE})\s*(?:(at|from)\s+({_NUM}).*)?$", re.IGNORECASE
+    rf"^([A-Za-z_]\w*):\s*(.*)=\s*({_VALUE})\s*(?:(?:at|from)\s+{_NUM}.*)?$", re.IGNORECASE
 )
 _SHORT = re.compile(rf"^([A-Za-z_]\w*)\s*=\s*({_VALUE})\s+from\s+.*$", re.IGNORECASE)
+# WHEN 的右侧原样回显表达式（V(b)、300m、vth/2），不能要求它是数值。
+_POSITION = re.compile(rf"^([A-Za-z_]\w*):\s.*\s(at)\s+({_NUM})$", re.IGNORECASE)
 _COMPLEX = re.compile(rf"^\(\s*({_NUM})\s*(dB)?\s*,\s*({_NUM})\s*([^\d\s)]?)\s*\)$", re.IGNORECASE)
 _FAILED = re.compile(r"^\s*Measurement\s+\"?([A-Za-z_]\w*)\"?\s+FAIL", re.IGNORECASE)
 _FATAL = re.compile(
-    r"fatal error|time ?step too small|singular matrix|analysis failed|simulation (?:failed|aborted)"
-    r"|undefined symbol|unknown (?:subcircuit|parameter)|no such file|could(?:n't| not) open",
+    r"fatal error|time ?step too small|analysis failed|simulation (?:failed|aborted)", re.IGNORECASE
+)
+# 可能致命也可能只影响个别元件或测量，需结合是否进入测量阶段判断。
+_SUSPECT = re.compile(
+    r"singular matrix|undefined symbol|unknown (?:subcircuit|parameter)|no such file|could(?:n't| not) open"
+    r"|reserved constant name",
     re.IGNORECASE,
 )
+# 这些行回显用户文本（标题、.meas 原文），其中的字样不代表出错。
+_ECHO = re.compile(r"^(?:circuit:|\.|questionable use)", re.IGNORECASE)
 _VERSION = re.compile(r"^\s*(LTspice\S*\s+\S+)", re.MULTILINE)
 _NOT_MEASURES = {"circuit", "error", "warning", "note", "date"}
 
@@ -61,6 +69,7 @@ class Measurement:
 class LogResult:
     measurements: dict[str, Measurement] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
+    fatal: bool = False
     version: str = ""
 
 
@@ -96,16 +105,23 @@ def parse_log(text: str, returns_position: Mapping[str, bool] | None = None) -> 
         line = raw_line.strip()
         if match := _FAILED.match(line):
             result.measurements[match.group(1).lower()] = Measurement(None)
-        elif (match := _LONG.match(line)) and match.group(1).lower() not in _NOT_MEASURES:
-            name, expression, value, tail, position = match.groups()
-            key = name.lower()
+        elif _ECHO.match(line):
+            continue
+        elif (
+            (match := _POSITION.match(line))
+            and (key := match.group(1).lower()) not in _NOT_MEASURES
             # 网表信息缺失时靠大小写区分：LTspice 对 WHEN 写 "AT"，对 FIND 写 "at"。
-            if tail and tail.lower() == "at" and kinds.get(key, tail == "AT"):
-                result.measurements[key] = Measurement(complex(_to_float(position)))
-            else:
-                result.measurements[key] = Measurement(_to_complex(value), expression.strip())
+            and kinds.get(key, match.group(2) == "AT")
+        ):
+            result.measurements[key] = Measurement(complex(_to_float(match.group(3))))
+        elif (match := _LONG.match(line)) and match.group(1).lower() not in _NOT_MEASURES:
+            name, expression, value = match.groups()
+            result.measurements[name.lower()] = Measurement(_to_complex(value), expression.strip())
         elif match := _SHORT.match(line):
             result.measurements[match.group(1).lower()] = Measurement(_to_complex(match.group(2)))
         elif _FATAL.search(line):
+            result.errors.append(line)
+            result.fatal = True
+        elif _SUSPECT.search(line):
             result.errors.append(line)
     return result

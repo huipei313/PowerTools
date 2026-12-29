@@ -24,4 +24,5 @@ spicelab = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_policy = "failed"
 markers = ["ltspice: 需要本机 LTspice 的端到端测试（未安装时自动跳过）"]

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, replace
 from typing import Any
@@ -14,6 +16,14 @@ SAFE, MARGINAL, FAIL, ERROR = "safe", "marginal", "fail", "error"
 _SEVERITY = {SAFE: 0, MARGINAL: 1, FAIL: 2, ERROR: 3}
 
 
+def _band(metric: Metric, limit: float) -> float:
+    if metric.margin_abs is not None:
+        return metric.margin_abs
+    if metric.minimum is not None and metric.maximum is not None:
+        return metric.margin * (metric.maximum - metric.minimum)
+    return metric.margin * abs(limit)
+
+
 def classify(metric: Metric, value: float | None) -> str:
     """safe=安全区，marginal=距限值不足裕量的临界区，fail=越限，error=没有有效数据。"""
     if value is None:
@@ -21,21 +31,19 @@ def classify(metric: Metric, value: float | None) -> str:
     low, high = metric.minimum, metric.maximum
     if (low is not None and value < low) or (high is not None and value > high):
         return FAIL
-    span = high - low if low is not None and high is not None else None
-    for limit in (low, high):
-        if limit is not None:
-            band = metric.margin_abs
-            if band is None:
-                band = metric.margin * (span if span is not None else abs(limit))
-            if abs(value - limit) < band:
-                return MARGINAL
+    if any(limit is not None and abs(value - limit) < _band(metric, limit) for limit in (low, high)):
+        return MARGINAL
     return SAFE
 
 
-def violation(metric: Metric, value: float) -> float:
-    """归一化越限量；满足限值时为 0。"""
+def violation(metric: Metric, value: float, use_margin: bool = False) -> float:
+    """归一化越限量；满足限值时为 0。``use_margin`` 时临界区也算越限。"""
     low, high = metric.minimum, metric.maximum
-    excess = max(low - value if low is not None else 0.0, value - high if high is not None else 0.0, 0.0)
+    inner_low = low + _band(metric, low) if use_margin and low is not None else low
+    inner_high = high - _band(metric, high) if use_margin and high is not None else high
+    excess = max(
+        inner_low - value if low is not None else 0.0, value - inner_high if high is not None else 0.0, 0.0
+    )
     if not excess:
         return 0.0
     if low is not None and high is not None:
@@ -141,12 +149,16 @@ class Experiment:
 
     def _progress(self, total: int) -> Callable[[], None]:
         done = 0
+        lock = threading.Lock()
+        started = time.monotonic()
 
         def step() -> None:
             nonlocal done
-            done += 1
-            if not self.quiet and total > 1:
-                end = "\n" if done == total else ""
-                print(f"\r  仿真 {done}/{total}", end=end, file=sys.stderr, flush=True)
+            with lock:
+                done += 1
+                if not self.quiet and total > 1:
+                    end = "\n" if done == total else ""
+                    remaining = (time.monotonic() - started) / done * (total - done)
+                    print(f"\r  仿真 {done}/{total}，约剩 {remaining:.0f} s   ", end=end, file=sys.stderr, flush=True)
 
         return step

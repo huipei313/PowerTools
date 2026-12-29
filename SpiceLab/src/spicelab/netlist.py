@@ -10,13 +10,24 @@ from pathlib import Path
 from .units import format_number, parse_number
 
 _ANALYSES = {"tran", "ac", "op", "dc", "noise", "tf", "four"}
+# LTspice 只比较这些指令的前缀：.params、.transient、.measure、.library、.opt 等都有效。
+_PREFIXES = {"para": "param", "tran": "tran", "meas": "meas", "temp": "temp", "opt": "options"}
 _INCLUDE = re.compile(
-    r"^(\s*\.(?:include|inc|lib)\s+)(\"[^\"]+\"|'[^']+'|[^;\r\n]+?)(\s*(?:;.*)?)$", re.IGNORECASE
+    r"^(\s*\.(?:inc\w*|lib\w*|loadbias)\s+)(\"[^\"]+\"|'[^']+'|[^;\r\n]+?)(\s*(?:;.*)?)$", re.IGNORECASE
 )
-_WAVEFILE = re.compile(r"(wavefile\s*=\s*)(\"[^\"]+\"|[^\s;\"]+)", re.IGNORECASE)
+# LTspice 只在文件名用单引号时识别节名：.lib 'models.lib' TT
+_LIB_SECTION = re.compile(r"^(\s*\.lib\w*\s+)'([^']+)'(\s+[^\s;]+\s*(?:;.*)?)$", re.IGNORECASE)
+_BAD_SECTION = re.compile(r"^\.lib\w*\s+(?:\"([^\"]+)\"|([^\s'\"]+))\s+\S+$", re.IGNORECASE)
+_TEMP_OPTION = re.compile(r"\btemp\s*=\s*(?:\{[^}]*\}|'[^']*'|\S+)", re.IGNORECASE)
+# 数值后的 µ/μ：依次为 UTF-8 的两种码位，以及中文 Windows 上 LTspice 导出网表时写出的 GBK μ。
+_MICRO_BYTES = re.compile(rb"(?<=[0-9.])(?:\xc2\xb5|\xce\xbc|\??\xa6\xcc)")
+_BROKEN_UNIT = re.compile(r"(?<![\w.])\d[\d.]*(?:\?+(?=[\s})]|$)|[^\x00-\x7fµμΩ°])")
+_DATAFILE = re.compile(r"(\b(?:wave)?file\s*=\s*)(\"[^\"]+\"|[^\s;\"]+)", re.IGNORECASE)
+_FIRST_NAME = re.compile(r"\s*([A-Za-z_]\w*)\s+(?![\s=])")
 _ASSIGN = re.compile(r"([A-Za-z_]\w*)\s*=(?!=)")
 _DB_EXTREME = re.compile(r"\bac\s+\w+\s+(?:max|min|pp|avg|rms)\s+db\(", re.IGNORECASE)
-_MEAS_ANALYSES ={"ac", "dc", "op", "tran", "tf", "noise"}
+_MEAS_ANALYSES = {"ac", "dc", "op", "tran", "tf", "noise"}
+_MEAS_OPERATIONS = {"find", "deriv", "param", "trig", "max", "min", "avg", "pp", "rms", "integ"}
 
 
 class NetlistError(ValueError):
@@ -39,7 +50,10 @@ class _Logical:
     @property
     def keyword(self) -> str:
         head = self.text.split(None, 1)[0].lower() if self.text.strip() else ""
-        return head[1:] if head.startswith(".") else ""
+        if not head.startswith("."):
+            return ""
+        name = head[1:]
+        return next((full for prefix, full in _PREFIXES.items() if name.startswith(prefix)), name)
 
 
 def decode_text(raw: bytes) -> str:
@@ -55,9 +69,32 @@ def decode_text(raw: bytes) -> str:
         return raw.decode("cp1252", errors="replace")
 
 
+def normalize_micro(text: str) -> str:
+    """LTspice 24 按 cp1252 读取 .cir，其他编码的 µ 会报错或被静默忽略（0.1µ 变成 0.1），统一换成 u。"""
+    text = re.sub(r"(?<=[0-9.])\??¦Ì", "u", text)  # GBK 的 μ 按 cp1252 解码的样子
+    return text.replace("µ", "u").replace("μ", "u")
+
+
 def encode_netlist(text: str) -> bytes:
-    """LTspice 24 按 cp1252 读取 .cir，UTF-8 的 µ 会变成乱码并导致报错，因此统一换成 u。"""
-    return text.replace("µ", "u").replace("μ", "u").encode("cp1252", errors="replace")
+    return normalize_micro(text).encode("cp1252", errors="replace")
+
+
+def _find_file(token: str, base: Path) -> Path | None:
+    """定位被引用的文件；依赖文件按 latin-1 读入，非 ASCII 文件名需还原成原始编码再查找。"""
+    names = [token]
+    for codec in ("latin-1", "cp1252"):
+        for target in ("utf-8", "gbk", "cp1252"):
+            try:
+                names.append(token.encode(codec).decode(target))
+            except UnicodeError:
+                continue
+    for name in names:
+        try:
+            if (path := base / name).is_file():
+                return path.resolve()
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def _strip_comment(line: str) -> str:
@@ -68,6 +105,9 @@ def _assignments(body: str) -> list[tuple[str, int, int]]:
     """返回 `.param` 主体内每个顶层赋值的 (名称, 值起点, 值终点)。"""
     found: list[tuple[str, int, int]] = []
     depth, quote, i = 0, "", 0
+    if match := _FIRST_NAME.match(body):  # `.param A 1k`：仅首个赋值可省略等号
+        found.append((match.group(1), match.end(), len(body)))
+        i = match.end()
     while i < len(body):
         char = body[i]
         if quote:
@@ -102,22 +142,29 @@ class Netlist:
                 self.parameters[name.lower()] = (name, body[start:end].strip().rstrip(","))
         self.measures: dict[str, Measure] = {}
         for item in self._logical:
-            if item.keyword in ("meas", "measure"):
+            if item.keyword == "meas":
                 tokens = item.text.split()[1:]
                 if tokens and tokens[0].lower() in _MEAS_ANALYSES:
                     tokens = tokens[1:]
                 if tokens:
-                    is_when = len(tokens) > 1 and tokens[1].lower().startswith("when")
+                    rest = [t.lower() for t in tokens[1:]]
+                    # `.meas x V(a) WHEN ...` 省略 FIND 时，LTspice 仍返回触发点位置。
+                    is_when = any(t.startswith("when") for t in rest) and rest[0] not in _MEAS_OPERATIONS
                     self.measures[tokens[0].lower()] = Measure(tokens[0], is_when)
         self.analyses = {i.keyword for i in self._logical if i.keyword in _ANALYSES}
         self.elements = {
             i.text.split()[0].lower() for i in self._logical if i.depth == 0 and not i.keyword
         }
+        self.sets_threads = any(
+            re.search(r"\bthreads\s*=", i.text, re.IGNORECASE) for i in self._top("options")
+        )
         self.warnings: list[str] = []
         if self._top("step"):
             self.warnings.append("网表自带 .step，已在临时副本中移除（扫描由 SpiceLab 统一调度）")
+        if any(len(self._temperatures(i)) > 1 for i in self._top("temp")):
+            self.warnings.append("网表的 .temp 列出了多个温度，仅使用第一个（温度变化请用 mc.temperature）")
         for item in self._logical:
-            if item.keyword in ("meas", "measure") and _DB_EXTREME.search(item.text):
+            if item.keyword == "meas" and _DB_EXTREME.search(item.text):
                 self.warnings.append(
                     f"`{item.text}`：AC 分析中 LTspice 对 db() 的复数模求极值，结果不是最大/最小增益；"
                     "请改用 mag(...) 并设置 component: db"
@@ -127,9 +174,18 @@ class Netlist:
     def load(cls, path: Path) -> Netlist:
         if not path.is_file():
             raise NetlistError(f"找不到网表: {path}")
-        netlist = cls(decode_text(path.read_bytes()), path)
+        netlist = cls(normalize_micro(decode_text(path.read_bytes())), path)
         if not netlist.analyses:
-            raise NetlistError(f"{path.name} 中没有分析指令（.tran / .ac / ...）")
+            hint = ""
+            if path.suffix.lower() == ".asc":
+                hint = f"；这是原理图，请先导出网表: LTspice.exe -netlist {path.name}，再引用生成的 .net"
+            raise NetlistError(f"{path.name} 中没有分析指令（.tran / .ac / ...）{hint}")
+        for item in netlist._logical:
+            if item.keyword not in ("include", "inc", "lib") and _BROKEN_UNIT.search(item.text):
+                netlist.warnings.append(f"`{item.text}`：数值后有损坏的单位字符，LTspice 会忽略它（如 0.1? 变成 0.1）")
+            match = _BAD_SECTION.match(item.text)
+            if match and _find_file(match.group(1) or match.group(2), path.parent):
+                netlist.warnings.append(f"`{item.text}`：LTspice 只识别 .lib '文件' 节名（文件名用单引号）")
         return netlist
 
     @property
@@ -155,10 +211,10 @@ class Netlist:
                 i += 1
                 continue
             start, parts = i, [_strip_comment(line).strip()]
-            while i + 1 < len(self.lines) and self.lines[i + 1].lstrip().startswith("+"):
-                i += 1
-                parts.append(_strip_comment(self.lines[i]).strip()[1:])
             i += 1
+            while (following := self._continuation(i)) is not None:
+                parts.append(_strip_comment(self.lines[following]).strip()[1:])
+                i = following + 1
             item = _Logical(start, i, " ".join(parts), depth)
             if item.keyword == "end":
                 return
@@ -167,6 +223,21 @@ class Netlist:
             elif item.keyword == "ends":
                 depth = max(0, depth - 1)
             yield item
+
+    def _continuation(self, i: int) -> int | None:
+        """下一个续行的行号；LTspice 允许续行之间夹注释和空行。"""
+        while i < len(self.lines):
+            line = self.lines[i].lstrip()
+            if line.startswith("+"):
+                return i
+            if line and not line.startswith(("*", ";")):
+                return None
+            i += 1
+        return None
+
+    @staticmethod
+    def _temperatures(item: _Logical) -> list[str]:
+        return re.findall(r"\{[^}]*\}|[^\s,{}]+", item.text)[1:]
 
     def _top(self, *keywords: str) -> list[_Logical]:
         return [i for i in self._logical if i.depth == 0 and i.keyword in keywords]
@@ -181,6 +252,7 @@ class Netlist:
         params: Mapping[str, float | str] | None = None,
         temperature: float | None = None,
         remove: Iterable[str] = (),
+        threads: int = 0,
     ) -> str:
         wanted = {k.lower(): v for k, v in (params or {}).items()}
         removed = {name.lower() for name in remove}
@@ -213,14 +285,19 @@ class Netlist:
                 replace(item, "* [SpiceLab] removed: " + item.text)
             elif temperature is not None and key == "temp":
                 replace(item, "* [SpiceLab] replaced: " + item.text)
-            elif temperature is not None and key in ("option", "options"):
-                replace(item, re.sub(r"\btemp\s*=\s*\S+", "", item.text, flags=re.IGNORECASE))
+            elif key == "temp" and len(self._temperatures(item)) > 1:
+                replace(item, f".temp {self._temperatures(item)[0]}")
+            elif temperature is not None and key == "options":
+                kept = _TEMP_OPTION.sub("", item.text).rstrip()
+                replace(item, kept if len(kept.split()) > 1 else "* [SpiceLab] replaced: " + item.text)
             elif not key and item.text.split()[0].lower() in removed:
                 replace(item, "* [SpiceLab] removed: " + item.text)
 
         output = [line for line in lines if line is not None]
         if temperature is not None:
             output.insert(1, f".temp {format_number(temperature)}")
+        if threads and not self.sets_threads:
+            output.insert(1, f".options threads={threads}")
         return "\n".join(output) + "\n"
 
     @staticmethod
@@ -240,30 +317,35 @@ def materialize(text: str, source_dir: Path, work_dir: Path, filename: str) -> P
     copied: dict[Path, str] = {}
 
     def localize(content: str, base: Path) -> str:
-        def resolve(token: str) -> str | None:
-            candidate = Path(token.strip().strip("\"'"))
-            source = candidate if candidate.is_absolute() else base / candidate
-            if not source.is_file():
+        def resolve(token: str, is_model: bool = False) -> str | None:
+            source = _find_file(token.strip().strip("\"'"), base)
+            if source is None:
                 return None
-            source = source.resolve()
             if source not in copied:
                 copied[source] = f"dep{len(copied)}_{re.sub(r'[^A-Za-z0-9_.-]', '_', source.name)}"
                 raw = source.read_bytes()
                 inner = raw.decode("latin-1")
-                rewritten = localize(inner, source.parent)
-                (work_dir / copied[source]).write_bytes(
-                    raw if rewritten == inner else rewritten.encode("latin-1")
-                )
+                fixed = localize(inner, source.parent).encode("latin-1")
+                (work_dir / copied[source]).write_bytes(_MICRO_BYTES.sub(b"u", fixed) if is_model else raw)
             return copied[source]
 
         def fix(line: str) -> str:
+            if match := _LIB_SECTION.match(line):
+                name = resolve(match.group(2), is_model=True)
+                return f"{match.group(1)}'{name}'{match.group(3)}" if name else line
             if match := _INCLUDE.match(line):
-                name = resolve(match.group(2))
+                name = resolve(match.group(2), is_model=True)
                 return f'{match.group(1)}"{name}"{match.group(3)}' if name else line
-            return _WAVEFILE.sub(
-                lambda m: f'{m.group(1)}"{name}"' if (name := resolve(m.group(2))) else m.group(0),
-                line,
-            )
+
+            def datafile(match: re.Match[str]) -> str:
+                token = match.group(2)
+                bare = token.rstrip(")")  # PWL(file=x.txt)
+                for candidate in dict.fromkeys((token, bare)):
+                    if name := resolve(candidate):
+                        return f'{match.group(1)}"{name}"{token[len(candidate) :]}'
+                return match.group(0)
+
+            return _DATAFILE.sub(datafile, line)
 
         return "\n".join(fix(line) for line in content.split("\n"))
 

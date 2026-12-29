@@ -94,3 +94,22 @@ def test_fatal_errors(line):
 def test_recovered_convergence_is_not_fatal():
     log = "Direct Newton iteration failed to find .op point.\nStarting Gmin stepping\nGmin stepping succeeded in finding the operating point.\n"
     assert parse_log(log).errors == []
+
+
+def test_when_echoes_non_numeric_expressions():
+    # 取自 LTspice 24.0.12 实际输出
+    log = "t1: v(a)=v(b) AT 0.0005\nt2: v(a)=300m AT 0.0003\nt4: v(a)=vth/2 AT 0.0002\nt6: v(b)=0.5 at 0.0005\nt12: v(a)==v(b)=0 at 0.0002\n"
+    r = parse_log(log)
+    assert {k: value(r, k) for k in r.measurements} == {"t1": 5e-4, "t2": 3e-4, "t4": 2e-4, "t6": 0.5, "t12": 0}
+
+
+def test_user_text_is_not_an_error():
+    log = "Circuit: * singular matrix demo, fatal error study\n.meas tran x max v(fatal error)\n"
+    r = parse_log(log)
+    assert r.errors == [] and not r.fatal
+
+
+def test_fatal_and_suspect_are_distinguished():
+    assert parse_log("Heightened Def Con from 0.0016 +++Fatal Error: Analysis:  Time step too small").fatal
+    r = parse_log('    Error: undefined symbol in: "[nope]"\n  Error: "k" is a reserved constant name.\n')
+    assert len(r.errors) == 2 and not r.fatal

@@ -13,14 +13,15 @@ grid:
   x: {param: R2, unit: Ω, start: 7k, stop: 21k, num: 13, scale: log}
   y: {param: C1, unit: F, start: 14n, stop: 34n, num: 11}
 
+# 标称值取 optimize 选出的标准值，检验该方案在元件公差与温度下的良率
 mc:
   samples: 200
   seed: 1
   params:
-    - {param: R1, dist: uniform, tol: 1%, nominal: 11k}
-    - {param: R2, dist: uniform, tol: 1%, nominal: 11k}
-    - {param: C1, dist: normal, tol: 5%}
-    - {param: C2, dist: normal, tol: 5%}
+    - {param: R1, dist: uniform, tol: 1%, nominal: 4.32k}
+    - {param: R2, dist: uniform, tol: 1%, nominal: 31.6k}
+    - {param: C1, dist: normal, tol: 5%, nominal: 36n}
+    - {param: C2, dist: normal, tol: 5%, nominal: 6.2n}
   temperature: {min: -40, max: 85, nominal: 27}
   corners: auto
 
@@ -33,7 +34,10 @@ optimize:
   objectives:
     - {metric: f3db, goal: target, target: 1k, weight: 100}
     - {metric: stop, goal: minimize, weight: 0.05}
+  use_margin: true        # 为元件公差留余量，不选贴着限值的解
   init: lhs
   init_samples: 40
   max_evals: 120
+  snap_neighbors: 3
+  max_snap_combos: 81
   seed: 1
