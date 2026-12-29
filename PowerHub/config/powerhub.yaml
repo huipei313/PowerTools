@@ -1,0 +1,68 @@
+# PowerHub 统一子域名网关配置（所有相对路径均相对于本配置文件所在目录）
+server:
+  host: "127.0.0.1"
+  port: 8000
+  # 本地测试默认用 localhost（浏览器原生解析 *.localhost 到 127.0.0.1）
+  # 接入 Cloudflare Tunnel / 自定义域名时，改成你的域名或通过 --domain / POWERHUB_DOMAIN 覆盖
+  base_domain: "localhost"
+  extra_domains: []
+  # 仅回环反代可传 X-Forwarded-Proto。显式协议优先，留空则按代理头或连接协议判断。
+  public_scheme: ""
+
+subdomains:
+  portal: ["", "portal", "tools", "hub"]
+  loopplay: ["loop", "loopplay"]
+  debuger: ["debug", "debuger"]
+  bomguard: ["bom", "bomguard"]
+  benchlog: ["bench", "benchlog"]
+  virtualplant: ["plant", "virtualplant"]
+  radarflow: ["radar", "radarflow"]
+  spicelab: ["spice", "spicelab"]
+
+loopplay:
+  enabled: true
+  web_dir: "../../LoopPlay/web"
+
+debuger:
+  enabled: true
+  web_dir: "../../DebugER/web"
+
+bomguard:
+  enabled: true
+  reports_dir: "../data/bomguard/reports"
+  examples_dir: "../../BOMGuard/examples"
+  default_rules: "../../BOMGuard/rules/rules.yaml"
+
+benchlog:
+  enabled: true
+  plan: "../../BenchLog/examples/buck_demo/test_plan.yaml"
+  workspace: "../data/benchlog"
+
+virtualplant:
+  enabled: true
+  preset: "buck_sync"
+  presets_dir: "../../VirtualPlant/presets"
+  web_dir: "../../VirtualPlant/web"
+  records_dir: "../data/virtualplant/records"
+  # 默认仅启用网页控制台与调参记录器，避免占用 VOFA+/SCPI 独立联调端口
+  enable_extra_protocols: false
+  server_config: "../../VirtualPlant/config/server.yaml"
+
+radarflow:
+  enabled: true
+  output_dirs:
+    - "../../RadarFlow/out"
+    - "../data/radarflow/out"
+  topics_dir: "../../RadarFlow/topics"
+  examples_dir: "../../RadarFlow/examples"
+  render_out_dir: "../data/radarflow/out"
+
+spicelab:
+  enabled: true
+  output_dirs:
+    - "../../SpiceLab/out"
+    - "../data/spicelab/out"
+  experiments_dir: "../../SpiceLab/examples"
+  run_out_dir: "../data/spicelab/out"
+  allow_run: true
+  ltspice: ""

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadarFlow · 情报核验看板中心</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/shared.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <h1>RadarFlow</h1>
+      <span>多源情报核验看板与每日雷达中心</span>
+    </div>
+    <div class="row">
+      <button id="demo-btn" class="btn" type="button">渲染示例主题</button>
+      <button id="refresh" class="btn" type="button">刷新列表</button>
+      <a id="portal-link" class="btn" href="#">← 门户</a>
+      <button id="theme-toggle" class="btn" type="button" aria-pressed="false">暗色模式</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <section class="panel">
+    <h2>已生成主题看板</h2>
+    <div id="status-box" class="notice" role="status" hidden></div>
+    <div id="topics" class="grid"><p class="muted">加载中…</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>上传主题配置与采集 JSON 在线渲染</h2>
+    <form id="render-form" novalidate>
+      <div class="form-grid">
+        <div class="field">
+          <label for="rf-topic">主题配置（必填）</label>
+          <input id="rf-topic" name="topic" type="file" accept=".yaml,.yml" required>
+        </div>
+        <div class="field">
+          <label for="rf-inputs">采集 / 审核 JSON（可多选，必填）</label>
+          <input id="rf-inputs" name="inputs" type="file" accept=".json" multiple required>
+        </div>
+        <div class="field">
+          <label for="rf-history">历史记录 history.json（可选，仅雷达模式）</label>
+          <input id="rf-history" name="history" type="file" accept=".json">
+        </div>
+      </div>
+      <button class="btn primary" type="submit">校验并渲染看板</button>
+      <p class="muted" style="margin-bottom:0;">系统会扫描常见凭据格式，可能漏检。请先移除敏感信息，再上传。</p>
+      <details class="schema-guide">
+        <summary>查看主题 YAML 与采集 JSON 格式示例</summary>
+        <p class="muted">Agent 采集 / 审核 JSON 共用外层信封（<code>data_kind</code> 填 <code>web</code> 或 <code>mock</code>）：</p>
+        <pre>{"schema_version": 1, "kind": "collect", "topic": "my-topic", "agent": "collector-1", "data_kind": "web", "records": []}</pre>
+        <p class="muted">主题配置可复制仓库中 <code>RadarFlow/topics/template_entity_audit.yaml</code> 或 <code>template_daily_radar.yaml</code> 修改。</p>
+      </details>
+    </form>
+  </section>
+</main>
+
+<script src="/assets/shared.js" defer></script>
+<script src="/assets/radarflow.js" defer></script>
+</body>
+</html>

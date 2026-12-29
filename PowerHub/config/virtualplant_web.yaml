@@ -1,0 +1,13 @@
+# PowerHub 内嵌 VirtualPlant 专用配置：仅启用网页控制台与调参记录器，避免 VOFA+/SCPI 端口冲突
+host: 127.0.0.1
+default_preset: buck_sync
+presets: ../../VirtualPlant/presets
+
+protocols:
+  - name: web
+    type: web
+    options: {port: 0}
+
+  - name: recorder
+    type: recorder
+    options: {dir: ../data/virtualplant/records, auto: true, window: 1.0, keep_auto: 50}

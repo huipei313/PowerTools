@@ -1,0 +1,16 @@
+# Caddy 可选反向代理示例（适合 Tailscale + 自定义泛域名 DNS 场景）
+# 将 tools.example.com / *.tools.example.com 解析到本机 Tailscale IP（100.x.y.z）
+# 注意：公网/内网无 80/443 验证时需为 Caddy 配置对应 DNS-01 插件获取泛域名证书。
+
+tools.example.com,
+loop.tools.example.com,
+debug.tools.example.com,
+bom.tools.example.com,
+bench.tools.example.com,
+plant.tools.example.com,
+radar.tools.example.com,
+spice.tools.example.com {
+    reverse_proxy 127.0.0.1:8000 {
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
