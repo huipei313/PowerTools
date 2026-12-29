@@ -1,0 +1,11 @@
+# MOCK 演示数据：在 mock_rails.yaml 基础上增加 V2 新增的泄放电阻 R6。
+version: 1
+ground_nets: [GND]
+nets:
+  VIN_RAW: { voltage_max: 13.2, current_max: 0.6 }
+  VIN_12V: { voltage_max: 13.2, current_max: 0.6 }
+  "+5V": { voltage_max: 5.25 }
+  "+3V3": { voltage_max: 3.47 }
+components:
+  R3: { voltage_max: 3.47 }
+  R6: { voltage_max: 13.2 }

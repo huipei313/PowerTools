@@ -1,6 +1,6 @@
 # BOMGuard 电源轨与器件应力示例（虚构数据，用于演示 R3 降额核查的理论计算）
 #
-# 单位固定：电压 V，电流 A，只写数字。名称不区分大小写。
+# 单位固定：电压 V，电流 A，功率 W，只写数字。名称不区分大小写。
 # 名称若会被 YAML 当成数字或布尔值（例如 12、ON、NO），请加引号。
 version: 1
 
@@ -19,7 +19,8 @@ nets:
 
 # 按位号声明，优先于网络推算。普通 CSV BOM 没有网络信息时用这里。
 #   voltage_max / current_max      器件两端最大工作电压 / 流过的最大电流
-#   rated_voltage / rated_current  手工指定额定值，优先于从 BOM 中解析的值
+#   rated_voltage / rated_current / rated_power  手工指定额定值，优先于从 BOM 中解析的值
+# 电阻按 U²/R 或 I²R 核查功率，voltage_max 要写电阻两端的压差，不是对地电压。
 components:
   C1: { voltage_max: 26.4 }
   C2: { voltage_max: 5.25 }

@@ -1,4 +1,4 @@
-"""R3：依据 rails.yaml 的耐压/额定电流降额核查（理论计算）。"""
+"""R3：依据 rails.yaml 的耐压、电流与电阻功率降额核查（理论计算）。"""
 
 from __future__ import annotations
 
@@ -8,46 +8,65 @@ from typing import Any
 from ..config import ComponentLimit, NetLimit
 from ..model import Component, Finding, Severity
 from ..partnumber import decode_from_description, decode_part
-from ..values import find_currents, find_voltages
+from ..values import RESISTOR, bare_number, find_currents, find_powers, find_voltages, parse_nominal
 from . import Context, check_rule, severity_of
 
 
-def _number(text: str) -> list[float]:
-    return [float(text)] if re.fullmatch(r"\d+(?:\.\d+)?", text.strip()) else []
+_QUANTITIES = {"V": "电压", "A": "电流", "W": "功率"}
 
 
-def _voltage_rating(component: Component, limit: ComponentLimit, context: Context) -> tuple[float, str] | None:
+def _choose(candidates: list[tuple[str, list[float]]], unit: str, conservative: bool) -> tuple[float | None, str]:
+    """多个来源或多个数值不一致时取最小值；无法判断哪个是额定值的器件则不核查。"""
+    found = [(value, source) for source, values in candidates for value in values if value > 0]
+    if not found:
+        return None, f"找不到额定{_QUANTITIES[unit]}"
+    rating, source = min(found, key=lambda item: item[0])
+    if len({value for value, _ in found}) == 1:
+        return rating, source
+    listing = "、".join(f"{s} {v:g}{unit}" for v, s in found)
+    if not conservative:
+        return None, f"BOM 中有多个候选额定值（{listing}），请在 rails.yaml 中用 rated_ 字段指定"
+    return rating, f"存在多个数值，取最小值：{listing}"
+
+
+def _voltage_rating(component: Component, limit: ComponentLimit, context: Context,
+                    conservative: bool) -> tuple[float | None, str]:
     if limit.rated_voltage is not None:
         return limit.rated_voltage, "rails.yaml 指定"
     options = context.config["rules"]["R1"]
     patterns = options["extra_part_number_patterns"] + options["part_number_patterns"]
-    decoded = decode_part(component.mpn, patterns, "capacitor") or decode_from_description(component.description, patterns)
-    candidates = [
-        ("耐压列", find_voltages(component.voltage_rating) or _number(component.voltage_rating)),
+    decoded = decode_part(component.mpn, patterns, "capacitor") or decode_from_description(
+        component.description, patterns
+    )
+    return _choose([
+        ("耐压列", find_voltages(component.voltage_rating) or bare_number(component.voltage_rating)),
         ("标称值", find_voltages(component.value)),
         ("商品描述", find_voltages(component.description)),
         ("厂家料号", [decoded.voltage] if decoded and decoded.voltage else []),
-    ]
-    found = [(values[0], source) for source, values in candidates if values and values[0] > 0]
-    if not found:
-        return None
-    rating, source = min(found, key=lambda item: item[0])
-    if len({value for value, _ in found}) > 1:
-        source = "各来源不一致，取最小值：" + "、".join(f"{s} {v:g}V" for v, s in found)
-    return rating, source
+    ], "V", conservative)
 
 
-def _current_rating(component: Component, limit: ComponentLimit) -> tuple[float, str] | None:
+def _current_rating(component: Component, limit: ComponentLimit, conservative: bool) -> tuple[float | None, str]:
     if limit.rated_current is not None:
         return limit.rated_current, "rails.yaml 指定"
-    for source, values in (
-        ("额定电流列", find_currents(component.current_rating) or _number(component.current_rating)),
+    return _choose([
+        ("额定电流列", find_currents(component.current_rating) or bare_number(component.current_rating)),
         ("标称值", find_currents(component.value)),
         ("商品描述", find_currents(component.description)),
-    ):
-        if values and values[0] > 0:
-            return values[0], source
-    return None
+    ], "A", conservative)
+
+
+def _resistance(component: Component, context: Context) -> tuple[float | None, str]:
+    options = context.config["rules"]["R1"]
+    decoded = decode_part(
+        component.mpn, options["extra_part_number_patterns"] + options["part_number_patterns"], RESISTOR, True
+    )
+    if decoded and decoded.kind == RESISTOR:
+        return decoded.value, "厂家料号"
+    nominal = parse_nominal(component.value, RESISTOR)
+    if nominal is None:
+        return None, "阻值无法解析"
+    return (None, "阻值有多种读法") if nominal.alternatives else (nominal.primary, "标称值")
 
 
 def _net_voltage(nets: list[NetLimit | None]) -> tuple[float, str, bool] | None:
@@ -75,10 +94,10 @@ class _Checker:
             self.findings.append(Finding("R3", check, severity, refdes, message, {"数据来源": "理论计算", **details}))
 
     def compare(self, refdes: str, quantity: str, unit: str, stress: float, origin: str,
-                rating: tuple[float, str] | None, limits: dict[str, Any], exact: bool = True) -> None:
+                rating: tuple[float | None, str], limits: dict[str, Any], exact: bool = True) -> None:
         details = {f"最大工作{quantity}": f"{stress:g}{unit}（{origin}）"}
-        if rating is None:
-            self.unverified(refdes, f"找不到额定{quantity}，未核查", details)
+        if rating[0] is None:
+            self.unverified(refdes, f"{rating[1]}，未核查", details)
             return
         ratio = stress / rating[0]
         details |= {
@@ -86,7 +105,7 @@ class _Checker:
             "使用率": f"{ratio:.1%}",
             "阈值": f"黄 > {limits['yellow_above']:.0%}，红 > {limits['red_above']:.0%}",
         }
-        message = f"{quantity}使用率 {ratio:.0%}（{stress:g}{unit} / {rating[0]:g}{unit}）"
+        message = f"{quantity}使用率 {ratio:.0%}（{stress:.3g}{unit} / {rating[0]:g}{unit}）"
         if ratio > limits["red_above"] and exact:
             self.add("over_limit", severity_of(self.options, "over_limit"), refdes, f"{message}，超过红线", details)
         elif ratio > limits["yellow_above"]:
@@ -123,8 +142,32 @@ class _Checker:
             self.check(component, kind, limit)
         return self.findings
 
+    def check_power(self, component: Component, limit: ComponentLimit) -> bool:
+        resistance, origin = _resistance(component, self.context)
+        if resistance is None:
+            self.unverified(component.refdes, f"{origin}，无法计算电阻功率，未核查")
+            return True
+        if resistance == 0:
+            if limit.current_max is None:
+                self.unverified(component.refdes, "0Ω 电阻不能按电压计算功率，请声明 current_max 和 rated_current")
+            return limit.current_max is None
+        powers = []
+        if limit.voltage_max is not None:
+            powers.append((limit.voltage_max**2 / resistance, f"U²/R，U={limit.voltage_max:g}V"))
+        if limit.current_max is not None:
+            powers.append((limit.current_max**2 * resistance, f"I²R，I={limit.current_max:g}A"))
+        power, formula = max(powers)
+        rating = (limit.rated_power, "rails.yaml 指定") if limit.rated_power is not None else _choose([
+            ("标称值", find_powers(component.value)),
+            ("商品描述", find_powers(component.description)),
+        ], "W", True)
+        self.compare(component.refdes, "功率", "W", power, f"{formula}，R={resistance:g}Ω 取自{origin}；未计高温降额",
+                     rating, self.options["resistor_power"])
+        return True
+
     def check(self, component: Component, kind: str, limit: ComponentLimit) -> None:
         rails = self.context.rails
+        conservative = kind in ("capacitor", "fuse", RESISTOR)
         names = list(dict.fromkeys(name.strip().upper() for name in component.nets))
         nets = [rails.nets.get(name) for name in names]
         if kind == "capacitor":
@@ -154,12 +197,16 @@ class _Checker:
             loads = [n.current_max for n in nets if n and n.current_max is not None]
             current = (max(loads), "所接网络的最大电流") if loads else None
 
+        # 电阻的主要约束是功率，BOM 里没有额定电压/电流时不另外报未核查。
+        by_power = kind == RESISTOR and self.check_power(component, limit)
         if voltage:
-            self.compare(component.refdes, "电压", "V", voltage[0], voltage[1],
-                         _voltage_rating(component, limit, self.context), voltage_limits, voltage[2])
+            rating = _voltage_rating(component, limit, self.context, conservative)
+            if rating[0] is not None or not by_power:
+                self.compare(component.refdes, "电压", "V", voltage[0], voltage[1], rating, voltage_limits, voltage[2])
         if current:
-            self.compare(component.refdes, "电流", "A", current[0], current[1],
-                         _current_rating(component, limit), current_limits)
+            rating = _current_rating(component, limit, conservative)
+            if rating[0] is not None or not by_power:
+                self.compare(component.refdes, "电流", "A", current[0], current[1], rating, current_limits)
         elif kind == "fuse":
             self.unverified(component.refdes, "没有该保险丝的最大电流数据，未核查")
         if kind == "capacitor" and not voltage:

@@ -54,6 +54,7 @@ def test_faulty_bom_r1():
     assert {key for key, level in r1.items() if level == "red"} == {
         ("R1", "value_mismatch"), ("R2", "value_mismatch"), ("R3", "value_mismatch"), ("R5", "value_mismatch"),
         ("R6", "kind_mismatch"), ("C1", "value_mismatch"), ("C2", "value_mismatch"),
+        ("C6", "package_mismatch"),
     }
     assert r1["R4", "ambiguous_value"] == "yellow"
     assert r1["R7", "match"] == "green"
@@ -75,7 +76,7 @@ def test_r1_unknown_part_is_not_reported_as_pass():
 
 
 def test_r1_description_conflict_is_not_hidden_by_matching_mpn():
-    findings = check([part("R1", "4.7k", "0805W8F4701T5E", description="电阻 47kΩ 1%")])
+    findings = check([part("R1", "4.7k", "0603WAF4701T5E", description="电阻 47kΩ 1%")])
     assert by_check(findings, "R1") == {("R1", "value_mismatch"): "red"}
 
 

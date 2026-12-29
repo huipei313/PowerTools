@@ -11,20 +11,42 @@ CAPACITOR = "capacitor"
 
 _SI = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "": 1.0, "k": 1e3, "M": 1e6, "G": 1e9}
 _NUM = r"(?:\d+(?:\.\d+)?|\.\d+)"
-_NOT_TOLERANCE = r"(?<![\w.±+\-/])"
+_NOT_TOLERANCE = r"(?<![A-Za-z0-9_.±+\-])"
+
+_UNIT = r"(?:[pnumkKMGR]?(?:Ω|ohms?|F|V|A|W)|[pnukKMR])"
+_DECIMAL_COMMA = re.compile(
+    rf"(?<![A-Za-z0-9_.,])(?:(0),(\d+)|(\d{{1,3}}),(\d{{1,2}}))(?=\s*{_UNIT}(?![A-Za-z0-9]))", re.I
+)
+_THOUSANDS = re.compile(r"(?<![A-Za-z0-9_.,±])[1-9]\d{0,2}(?:,\d{3})+(?!\d|,\d)")
+_THIN_GROUPS = re.compile(r"(?<![A-Za-z0-9_.,±])[1-9]\d{0,2}(?:[\u00a0\u2009\u202f'’]\d{3})+(?!\d)")
+_SPACED_ZEROS = re.compile(rf"(?<![A-Za-z0-9_.,±])[1-9]\d{{0,2}}(?: 000)+(?=\s*{_UNIT}(?![A-Za-z0-9]))", re.I)
+# 10K1%、4K71%：公差紧跟在数值后面，先拆开。
+_GLUED_TOLERANCE = re.compile(
+    rf"(?<![A-Za-z0-9_.±])({_NUM}(?:[KMRpnu]|[pnumkKMG]?(?:Ω|F|ohm))\d*?)(0\.1|0\.25|0\.5|1|2|5|10|20)%", re.I
+)
+_POWER_FRACTION = re.compile(r"(?<![A-Za-z0-9_.])\d+/\d+\s*W(?![A-Za-z])", re.I)
+_CHIP_SIZE = re.compile(r"01005|0\d{3}|1206|1210|1806|1808|1812|2010|2220|2512")
+# 全大写时分不清词头：MOHM 可能是兆欧或毫欧，MF 可能是毫法或微法。值为另一种读法的倍率。
+_AMBIGUOUS_UNITS = {
+    RESISTOR: (re.compile(r"\d\s*MOHMS?(?![A-Za-z])"), 1e-9),
+    CAPACITOR: (re.compile(r"\d\s*MF(?![A-Za-z0-9])"), 1e-3),
+}
 
 _OHM_UNIT = r"(?:Ω|ohms?|欧姆?|R(?![A-Za-z0-9]))"
 _R_WITH_UNIT = re.compile(rf"{_NOT_TOLERANCE}({_NUM})\s*([mkKMG]?)\s*{_OHM_UNIT}", re.I)
 _R_BARE_SUFFIX = re.compile(rf"{_NOT_TOLERANCE}({_NUM})\s?([kKMmG])(?![A-Za-z0-9.Ω])")
 # 省略整数位只接受 R010 这种三位写法，避免把封装名 R0603 当成阻值。
-_R_INFIX = re.compile(r"(?<![\w.±])(?:(\d+)([RrkKMm])(\d+)|([Rr])(\d{3}))(?![\w.])")
+_R_INFIX = re.compile(r"(?<![A-Za-z0-9_.±])(?:(\d+)([RrkKMm])(\d+)|([Rr])(\d{3}))(?![A-Za-z0-9_.])")
 
 _C_WITH_UNIT = re.compile(rf"{_NOT_TOLERANCE}({_NUM})\s*([pnum]?)F(?![A-Za-z0-9])", re.I)
 _C_BARE_SUFFIX = re.compile(rf"{_NOT_TOLERANCE}({_NUM})\s?([pnuPNU])(?![A-Za-z0-9.])")
-_C_INFIX = re.compile(r"(?<![\w.±])(\d+)([pnuPNU])(\d+)F?(?![\w.])")
+_C_INFIX = re.compile(r"(?<![A-Za-z0-9_.±])(\d+)([pnuPNU])(\d+)F?(?![A-Za-z0-9_.])")
 
-_VOLT = re.compile(rf"(?<![\w.±])({_NUM})\s*(k?)V(?:DC|AC)?(?![A-Za-z0-9])", re.I)
-_AMP = re.compile(rf"(?<![\w.±])({_NUM})\s*([mu]?)A(?![A-Za-z0-9])", re.I)
+_AFTER_AC_DC = r"(?:(?<![A-Za-z0-9_.±])|(?<=AC)|(?<=DC))"
+_VOLT = re.compile(rf"{_AFTER_AC_DC}({_NUM})\s*(k?)V(?:DC|AC)?(?![A-Za-z0-9])", re.I)
+_VOLT_INFIX = re.compile(r"(?<![A-Za-z0-9_.±])(\d+)V(\d)(?![A-Za-z0-9_.])", re.I)
+_WATT = re.compile(rf"(?<![A-Za-z0-9_.±/])(?:(\d+)/(\d+)|({_NUM}))\s*([mk]?)W(?:atts?)?(?![A-Za-z0-9])", re.I)
+_AMP = re.compile(rf"{_AFTER_AC_DC}({_NUM})\s*([num]?)A(?![A-Za-z0-9])", re.I)
 
 
 @dataclass(frozen=True)
@@ -36,10 +58,14 @@ class Nominal:
 
 
 def normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text or "").replace("μ", "u")
+    text = _THIN_GROUPS.sub(lambda m: re.sub(r"\D", "", m[0]), text or "")
+    text = unicodedata.normalize("NFKC", text).replace("μ", "u")
     for source, target in (("千欧", "kΩ"), ("兆欧", "MΩ"), ("毫欧", "mΩ"), ("微法", "uF"), ("皮法", "pF"), ("纳法", "nF")):
         text = text.replace(source, target)
-    return text.strip()
+    text = _THOUSANDS.sub(lambda m: m[0].replace(",", ""), text)
+    text = _SPACED_ZEROS.sub(lambda m: m[0].replace(" ", ""), text)
+    text = _DECIMAL_COMMA.sub(lambda m: f"{m[1] or m[3]}.{m[2] or m[4]}", text)
+    return _GLUED_TOLERANCE.sub(r"\1 \2%", text).strip()
 
 
 def _resistor_scale(prefix: str) -> float:
@@ -57,7 +83,7 @@ def _unique(values: list[float]) -> list[float]:
 
 def find_values(text: str, kind: str) -> list[float]:
     """提取文本中带单位的全部阻值（Ω）或容值（F），忽略 ± 公差。"""
-    text = normalize(text)
+    text = _POWER_FRACTION.sub(" ", normalize(text))
     found: list[float] = []
     if kind == RESISTOR:
         for number, prefix in _R_WITH_UNIT.findall(text):
@@ -76,26 +102,45 @@ def find_values(text: str, kind: str) -> list[float]:
             found.append(float(number) * _SI[prefix.lower()])
         for whole, prefix, frac in _C_INFIX.findall(text):
             found.append(float(f"{whole}.{frac}") * _SI[prefix.lower()])
+        found = [value for value in found if value > 0]
     return _unique(found)
 
 
 def parse_nominal(text: str, kind: str) -> Nominal | None:
     """解析原理图标称值；无单位的数字按该器件类别的惯例解释。"""
-    text = normalize(text)
+    # 1,000 通常是千分位，但在部分地区表示 1.000，保留为次选。
+    grouped = _THOUSANDS.search(text or "")
+    text = _POWER_FRACTION.sub(" ", normalize(text)).strip()
+    text = re.sub(r"^(\d{1,3}),(\d{1,2})(?=$|\s)", r"\1.\2", text)
     found = find_values(text, kind)
     if found:
-        return Nominal(found[0], tuple(found[1:]))
+        others = found[1:]
+        if kind == RESISTOR and re.match(rf"{_NUM}\s?m(?![A-Za-z0-9Ω])", text):
+            others.append(found[0] * 1e9)
+        elif factor := second_reading(text, kind):
+            others.append(found[0] * factor)
+        if grouped:
+            others.append(found[0] * 1e-3)
+        return Nominal(found[0], tuple(others))
     bare = re.match(rf"({_NUM})(?=$|[\s/,;±(])", text)
-    if not bare:
+    if not bare or _CHIP_SIZE.fullmatch(bare.group(1)):
         return None
     token = bare.group(1)
     literal = float(token)
-    code = decode_digits(token, kind) if re.fullmatch(r"[1-9]\d{2}", token) else None
+    digits = r"[1-9]\d{2,3}" if kind == RESISTOR else r"[1-9]\d{2}"
+    code = decode_digits(token, kind) if re.fullmatch(digits, token) else None
     if kind == RESISTOR:
-        return Nominal(literal, (code,) if code is not None else ())
+        others = [code] if code is not None else []
+        return Nominal(literal, tuple(others + ([literal * 1e-3] if grouped else [])))
     if code is not None:
         return Nominal(code, (literal * 1e-12,))
     return None
+
+
+def second_reading(text: str, kind: str) -> float | None:
+    """单位大小写有歧义时，返回另一种读法相对于默认读法的倍率。"""
+    pattern, factor = _AMBIGUOUS_UNITS[kind]
+    return factor if pattern.search(normalize(text)) else None
 
 
 def decode_digits(code: str, kind: str, multipliers: dict[str, float] | None = None) -> float | None:
@@ -133,11 +178,28 @@ def same_value(a: float, b: float, tolerance: float) -> bool:
 
 
 def find_voltages(text: str) -> list[float]:
-    return [float(n) * (1e3 if p else 1.0) for n, p in _VOLT.findall(normalize(text))]
+    text = normalize(text)
+    plain = [float(n) * (1e3 if p else 1.0) for n, p in _VOLT.findall(text)]
+    return plain + [float(f"{whole}.{frac}") for whole, frac in _VOLT_INFIX.findall(text)]
 
 
 def find_currents(text: str) -> list[float]:
     return [float(n) * _SI[p.lower()] for n, p in _AMP.findall(normalize(text))]
+
+
+def find_powers(text: str) -> list[float]:
+    # 器件额定功率没有兆瓦级，100MW 按 100mW 读。
+    scale = {"": 1.0, "m": 1e-3, "k": 1e3}
+    return [
+        (float(top) / float(bottom) if top and float(bottom) else float(number or 0)) * scale[prefix.lower()]
+        for top, bottom, number, prefix in _WATT.findall(normalize(text))
+    ]
+
+
+def bare_number(text: str) -> list[float]:
+    """额定值列中不带单位的数字。"""
+    text = re.sub(r"^(\d{1,3}),(\d{1,2})$", r"\1.\2", normalize(text))
+    return [float(text)] if re.fullmatch(r"\d+(?:\.\d+)?", text) else []
 
 
 def format_value(value: float, kind: str) -> str:
@@ -145,9 +207,7 @@ def format_value(value: float, kind: str) -> str:
     if value == 0:
         return f"0{unit}"
     if kind == CAPACITOR:
-        steps = [("mF", 1e-3), ("uF", 1e-6), ("nF", 1e-9), ("pF", 1e-12)]
-        if 1e-3 > value >= 1e-6 * 0.999999:
-            steps = steps[1:]
+        steps = [("uF", 1e-6), ("nF", 1e-9), ("pF", 1e-12)]
     else:
         steps = [("GΩ", 1e9), ("MΩ", 1e6), ("kΩ", 1e3), ("Ω", 1.0), ("mΩ", 1e-3)]
     for suffix, scale in steps:

@@ -1,0 +1,10 @@
+# MOCK 演示数据：虚构板卡的电源轨，不对应任何真实项目，也不是实测值。
+version: 1
+ground_nets: [GND]
+nets:
+  VIN_RAW: { voltage_max: 13.2, current_max: 0.6 }
+  VIN_12V: { voltage_max: 13.2, current_max: 0.6 }
+  "+5V": { voltage_max: 5.25 }
+  "+3V3": { voltage_max: 3.47 }
+components:
+  R3: { voltage_max: 3.47 }

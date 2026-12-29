@@ -59,6 +59,11 @@ def test_preamble_rows_quoted_groups_and_quantity_warning(tmp_path):
     assert any("数量 3" in warning for warning in board.warnings)
 
 
+def test_not_fitted_quantity_zero_is_not_a_mismatch(tmp_path):
+    board = load_text(tmp_path, "Designator,Comment,MPN,Quantity,Fitted\nR1,10k,M,0,Not Fitted\n")
+    assert board.components[0].dnp and not board.warnings
+
+
 def test_column_override(tmp_path):
     from bomguard.config import _merge
 

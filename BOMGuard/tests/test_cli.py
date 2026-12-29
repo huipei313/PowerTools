@@ -88,7 +88,7 @@ def test_html_escapes_hostile_cells(tmp_path):
 
 
 @pytest.mark.parametrize("arguments", [["check", "missing.csv"], ["check", CLEAN, "--rules", "missing.yaml"],
-                                       ["check", CLEAN, "--html", CLEAN], ["check", CLEAN, "--html", "no/such/dir/a.html"]])
+                                       ["check", CLEAN, "--html", CLEAN], ["check", CLEAN, "--html", str(FIXTURES / "clean_bom.csv" / "a.html")]])
 def test_errors_exit_with_two(arguments, capsys):
     before = Path(CLEAN).read_bytes()
     assert main(arguments) == 2

@@ -28,4 +28,6 @@ def load_board(path: str | Path, options: dict[str, Any]) -> Board:
             raise BomGuardError(f"{path.name} 不是完整的压缩包：{exc}") from exc
         if "[Content_Types].xml" not in names:
             return load_epro2(path, data, options)
+    if options["board"]:
+        raise BomGuardError(f"{path.name} 不是 .epro2 工程，不能使用 --board / input.board")
     return load_tabular(path, data, options)
