@@ -328,6 +328,7 @@
     misc.replaceChildren(...boxes);
     P.sensor = UI.fields(boxes[0], S.sensor, c.sensor, schedule);
     P.load = UI.fields(boxes[1], S.load, c.load, schedule);
+    boxes[1].hidden = c.topology.type === 'custom';
     P.top = UI.fields(boxes[2], S.top, c, schedule, c);
     document.querySelector('[data-power]').hidden = c.topology.type === 'custom';
     applyLock();

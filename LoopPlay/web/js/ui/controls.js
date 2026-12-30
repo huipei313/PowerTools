@@ -43,16 +43,20 @@
       if (f.kind === 'num') {
         const txt = el('input', { type: 'text', 'aria-label': f.label, 'data-key': f.key });
         const rng = el('input', { type: 'range', min: 0, max: STEPS, 'aria-label': f.label + ' 滑块', 'data-slider': f.key });
-        if (f.bounds) txt.title = '允许范围 ' + f.bounds.map((v) => format(f, v)).join(' – ');
-        const show = () => { txt.value = format(f, params[f.key]); txt.classList.remove('bad'); };
+        const err = el('small', { class: 'field-err', hidden: '' });
+        const rangeHint = f.bounds ? '允许范围 ' + f.bounds.map((v) => format(f, v)).join(' – ') : (f.scale === 'log' ? '请输入大于 0 的数值' : '请输入非负数值');
+        if (f.bounds) txt.title = rangeHint;
+        const show = () => { txt.value = format(f, params[f.key]); txt.classList.remove('bad'); err.hidden = true; };
         set = () => { show(); rng.value = toPos(f, params[f.key]); };
         rng.addEventListener('input', () => { put(f, fromPos(f, Number(rng.value))); show(); });
         txt.addEventListener('change', () => {
           const v = parseSI(txt.value), ok = isFinite(v) && (f.scale === 'log' ? v > 0 : v >= 0) && (!f.bounds || (v >= f.bounds[0] && v <= f.bounds[1]));
           txt.classList.toggle('bad', !ok);
+          err.textContent = ok ? '' : '数值无效（' + rangeHint + '）';
+          err.hidden = ok;
           if (ok) { put(f, v); set(); }
         });
-        node = el('div', { class: 'field' }, el('span', {}, f.label), txt, rng);
+        node = el('div', { class: 'field' }, el('span', {}, f.label), txt, rng, err);
         inputs = [txt, rng];
       } else if (f.kind === 'select') {
         const s = el('select', { 'data-key': f.key }, ...f.options.map((o) => el('option', { value: o[0] }, o[1])));
