@@ -223,14 +223,17 @@ _INLINE_SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.S)
 
 def _inject_stale_notice(html_text: str) -> bytes:
     banner = (
-        '<div role="alert" style="font-family:system-ui,Microsoft YaHei,sans-serif;max-width:640px;'
+        '<style>.ph-stale-notice{font-family:system-ui,"Microsoft YaHei",sans-serif;max-width:640px;'
         'margin:1.5rem auto;padding:1.25rem 1.5rem;background:#fff4df;border:1px solid #d99b26;'
-        'border-radius:12px;color:#18212f;line-height:1.6">'
-        '<strong style="display:block;font-size:1.05rem;margin-bottom:.4rem">该历史报告由旧版模板生成，交互脚本已被安全策略拦截</strong>'
-        '<p style="margin:.35rem 0;color:#4b5a70">PowerHub 仅允许执行与当前安装模板哈希一致的报告脚本。'
+        'border-radius:12px;color:#18212f;line-height:1.6}.ph-stale-notice strong{display:block;'
+        'font-size:1.05rem;margin-bottom:.4rem}.ph-stale-notice p{margin:.35rem 0;color:#4b5a70}'
+        '.ph-stale-notice a{display:inline-block;margin-top:.6rem;padding:.45rem .9rem;border-radius:8px;'
+        'background:#1d63dc;color:#fff;text-decoration:none;font-weight:600}</style>'
+        '<div class="ph-stale-notice" role="alert">'
+        '<strong>该历史报告由旧版模板生成，交互脚本已被安全策略拦截</strong>'
+        '<p>PowerHub 仅允许执行与当前安装模板哈希一致的报告脚本。'
         '请返回工作台点击“渲染示例主题”或重新运行对应实验，以生成最新交互报告。</p>'
-        '<a href="/" style="display:inline-block;margin-top:.6rem;padding:.45rem .9rem;border-radius:8px;'
-        'background:#1d63dc;color:#fff;text-decoration:none;font-weight:600">← 返回工作台</a></div>'
+        '<a href="/">← 返回工作台</a></div>'
     )
     body_match = re.search(r"<body\b[^>]*>", html_text, re.I)
     if body_match:
