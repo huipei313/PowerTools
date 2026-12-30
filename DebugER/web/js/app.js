@@ -223,6 +223,7 @@
       ref: "",
       active: "tip",
       message: "",
+      hintLevel: 0,
       views: {},
       scopeControl: null,
       causes: shuffle(c.options.causes),
@@ -393,11 +394,30 @@
 
     const ready = !usesProbes() || (play.tip && play.ref);
     const repeat = ready && session.isRepeat(currentAction());
-    controls.append(
+    const actionRow = h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" },
       h("button", {
-        class: "primary", type: "button", id: "measure", onclick: takeMeasurement,
+        class: "primary", type: "button", id: "measure", onclick: () => { play.hintLevel = 0; takeMeasurement(); },
         disabled: Boolean(session.result) || !ready || (session.left === 0 && !repeat),
-      }, repeat ? `${verb}（已测过，不计步）` : `${verb}（用 1 步）`));
+      }, repeat ? `${verb}（已测过，不计步）` : `${verb}（用 1 步）`),
+      !session.result ? h("button", {
+        class: "ghost", type: "button", id: "hint-button",
+        onclick: () => {
+          const nextEv = play.case.answer.evidence.find((e) => !session.collected(e));
+          if (!nextEv) {
+            play.message = "提示：已收集完本病例的全部关键证据，请结合测量记录与元件标称值提交诊断。";
+          } else {
+            play.hintLevel = Math.min(2, (play.hintLevel || 0) + 1);
+            const instName = INSTRUMENTS[nextEv.instrument] || nextEv.instrument;
+            play.message = play.hintLevel === 1
+              ? `提示（1/2）：建议优先使用「${instName}」进行下一项关键测量（点原理图元件可免费查看标称值）。`
+              : (nextEv.node
+                ? `提示（2/2）：用「${instName}」重点检查测试点「${nodeLabel(nextEv.node)}」附近。`
+                : `提示（2/2）：建议执行一次「${instName}」测量观察现象。`);
+          }
+          renderRack();
+        },
+      }, "排查提示") : null);
+    controls.append(actionRow);
     if (play.message) controls.append(h("p", { class: "message", role: "status" }, play.message));
     else if (session.result) controls.append(h("p", { class: "message" }, "本病例已提交诊断；如需继续测量：", h("button", { class: "ghost", type: "button", style: "margin-left:8px", onclick: () => openCase(play.case.id) }, "重做本例")));
     else if (session.left === 0 && !session.result) controls.append(h("p", { class: "message" }, "测量步数已用完，请提交诊断。"));
