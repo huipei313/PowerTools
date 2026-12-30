@@ -117,6 +117,7 @@ body {
   font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .brand span {
@@ -439,6 +440,7 @@ details summary {
   .panel { padding: 0.95rem 0.95rem; }
   .grid { grid-template-columns: minmax(0, 1fr); }
   .card-head, .badges { flex-wrap: wrap; }
-  .card, .notice, .brand { overflow-wrap: anywhere; }
+  .card, .notice { overflow-wrap: anywhere; }
   .badge { white-space: normal; }
+  .table-wrap .badge { white-space: nowrap; }
 }

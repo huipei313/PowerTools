@@ -300,6 +300,9 @@ async function start() {
   $('gallery').addEventListener('change', addImages);
   $('fields').addEventListener('input', schedulePreview);
   $('conditions').addEventListener('change', schedulePreview);
+  const clearError = () => { if ($('message').classList.contains('error')) $('message').hidden = true; };
+  $('form').addEventListener('input', clearError);
+  $('form').addEventListener('change', clearError);
   $('form').addEventListener('submit', submit);
   $('form').addEventListener('keydown', enterMovesOn);
   $('report').addEventListener('click', makeReport);

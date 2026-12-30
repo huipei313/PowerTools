@@ -83,7 +83,9 @@ export class Scope {
     this.channels.forEach((c, i) => {
       const m = c.visible && measure(this.buffer, i, from, to);
       if (!m) return;
-      c.perDiv = ceil125(Math.max(m.pp / (ROWS - 2), Math.abs(m.mean) * 1e-3, 1e-9));
+      const steadyDc = Math.abs(m.mean) > 1e-6 && m.pp < 0.05 * Math.abs(m.mean);
+      const minScale = steadyDc ? Math.abs(m.mean) * 0.1 : Math.abs(m.mean) * 1e-3;
+      c.perDiv = ceil125(Math.max(m.pp / (ROWS - 2), minScale, 1e-9));
       c.position = -Math.round((m.max + m.min) / 2 / c.perDiv * 10) / 10;
     });
     this.onChange();

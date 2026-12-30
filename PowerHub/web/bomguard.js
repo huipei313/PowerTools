@@ -68,6 +68,7 @@ function setTab(tab) {
   });
   $('check-form').hidden = tab !== 'check';
   $('diff-form').hidden = tab !== 'diff';
+  $('result').hidden = true;
 }
 
 async function submitForm(form, url) {

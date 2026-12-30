@@ -1,5 +1,6 @@
-function showStatus(cls, text, extra = []) {
-  const box = $('status-box');
+function showStatus(cls, text, extra = [], targetId = 'status-box') {
+  const box = $(targetId);
+  if (!box) return;
   box.className = `notice ${cls}`;
   box.replaceChildren(el('span', { textContent: text }), ...extra);
   box.hidden = false;
@@ -35,7 +36,8 @@ function renderTopics(topics) {
     return el(
       'article',
       { className: 'card' },
-      el('div', { className: 'card-head' }, el('h3', { className: 'card-title', textContent: t.title || t.topic_id }), el('span', { className: `badge ${isMock ? 'warn' : 'accent'}`, textContent: t.data_label || t.data_kind })),
+      el('div', { className: 'card-head' }, el('h3', { className: 'card-title', textContent: t.title || t.topic_id })),
+      el('div', { className: 'badges' }, el('span', { className: `badge ${isMock ? 'warn' : 'accent'}`, textContent: t.data_label || t.data_kind })),
       el('div', { className: 'card-meta' }, el('code', { textContent: t.topic_id }), el('span', { textContent: t.generated_at || '—' }), el('span', { textContent: `来源：${t.source_label || '—'}` })),
       el('p', { className: 'card-desc', textContent: summaryText(t) }),
       el('div', { className: 'card-actions' }, ...actions),
@@ -59,21 +61,21 @@ $('render-form').addEventListener('submit', async (e) => {
   const missing = [...form.querySelectorAll('input[type="file"][required]')].filter((inp) => !inp.files || !inp.files.length);
   if (missing.length) {
     const names = missing.map((inp) => form.querySelector(`label[for="${inp.id}"]`)?.textContent?.replace(/（.*?）$/, '') || inp.name);
-    showStatus('err', `请先选择必填文件：${names.join('、')}`);
+    showStatus('err', `请先选择必填文件：${names.join('、')}`, [], 'form-status');
     missing[0].focus();
     return;
   }
   const btn = form.querySelector('button[type="submit"]');
   btn.disabled = true;
-  showStatus('info', '正在校验并渲染看板…');
+  showStatus('info', '正在校验并渲染看板…', [], 'form-status');
   try {
     const data = await api('/api/render', { method: 'POST', body: new FormData(form) });
     showStatus('ok', `已生成看板：${data.title}（${data.data_label}）`, [
       el('div', { style: 'margin-top:0.5rem' }, el('a', { className: 'btn primary', href: data.view_url, target: '_blank', rel: 'noopener', textContent: '立即打开' })),
-    ]);
+    ], 'form-status');
     await loadTopics();
   } catch (err) {
-    showStatus('err', `渲染失败：${err.message}`);
+    showStatus('err', `渲染失败：${err.message}`, [], 'form-status');
   } finally {
     btn.disabled = false;
   }
