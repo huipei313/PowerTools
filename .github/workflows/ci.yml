@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest-suite:
+    name: Test (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - BOMGuard
+          - BenchLog
+          - RadarFlow
+          - SpiceLab
+          - VirtualPlant
+          - DebugER
+          - PowerHub
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync
+      - name: Run pytest
+        run: uv run pytest -q
+
+  loopplay:
+    name: Test (LoopPlay)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: LoopPlay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Run Python model validation & unit tests
+        run: |
+          uv run python tools/validate_models.py -v
+          uv run python -B -m unittest discover -s tests
