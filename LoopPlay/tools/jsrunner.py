@@ -51,6 +51,8 @@ def run_page(page_html: str, *, virtual_ms: int | None = None, timeout: int = 18
         args = [find_browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--mute-audio",
                 "--disable-extensions", "--autoplay-policy=no-user-gesture-required",
                 f"--window-size={size}", f"--user-data-dir={work / 'profile'}"]
+        if sys.platform == "linux" and os.environ.get("CI"):
+            args.append("--no-sandbox")
         if virtual_ms:
             args.append(f"--virtual-time-budget={virtual_ms}")
         args += [f"--screenshot={screenshot}"] if screenshot else ["--dump-dom"]
