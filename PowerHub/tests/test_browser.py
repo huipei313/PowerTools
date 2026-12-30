@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import shutil
+import sys
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -63,9 +64,10 @@ class Page:
 @asynccontextmanager
 async def browser(folder):
     profile = folder / "profile"
+    extra = ("--no-sandbox",) if sys.platform == "linux" and os.environ.get("CI") else ()
     proc = await asyncio.create_subprocess_exec(
         str(BROWSER), "--headless=new", "--no-first-run", "--disable-extensions", "--disable-background-networking",
-        "--remote-debugging-port=0", f"--user-data-dir={profile}", "about:blank",
+        *extra, "--remote-debugging-port=0", f"--user-data-dir={profile}", "about:blank",
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     try:
         portfile = profile / "DevToolsActivePort"

@@ -135,7 +135,11 @@ class RecordStore:
         """从新到旧的摘要；跳过损坏的文件。"""
         # 每次自动存档后页面都会刷新列表；未变化的文件用缓存，避免反复解析卡住仿真循环。
         cache = {}
-        for path in sorted(self.dir.glob("*.json"), reverse=True):
+        def _sort_key(p: Path) -> tuple[str, int]:
+            parts = p.stem.split("-")
+            return ("-".join(parts[:3]), int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0)
+
+        for path in sorted(self.dir.glob("*.json"), key=_sort_key, reverse=True):
             try:
                 stat = path.stat()
                 key = (stat.st_mtime_ns, stat.st_size)
