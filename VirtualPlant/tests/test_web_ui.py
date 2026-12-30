@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -49,9 +50,10 @@ def test_console_end_to_end(server_config, tmp_path):
         async with App(server_config(), web_dir=web) as app:
             report = asyncio.get_running_loop().create_future()
             app.rpc.register("test.report", lambda results, problems: report.set_result((results, problems)))
+            extra = ["--no-sandbox"] if sys.platform == "linux" and os.environ.get("CI") else []
             browser = subprocess.Popen(
                 [BROWSER, "--headless=new", "--disable-gpu", "--no-first-run", "--window-size=1500,950",
-                 f"--user-data-dir={tmp_path / 'profile'}", f"http://127.0.0.1:{app.adapter('web').port}/"],
+                 *extra, f"--user-data-dir={tmp_path / 'profile'}", f"http://127.0.0.1:{app.adapter('web').port}/"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 return await asyncio.wait_for(report, 90)
