@@ -399,7 +399,7 @@
         disabled: Boolean(session.result) || !ready || (session.left === 0 && !repeat),
       }, repeat ? `${verb}（已测过，不计步）` : `${verb}（用 1 步）`));
     if (play.message) controls.append(h("p", { class: "message", role: "status" }, play.message));
-    else if (session.result) controls.append(h("p", { class: "message" }, "本病例已提交诊断；如需继续测量，请点击下方“重做本例”。"));
+    else if (session.result) controls.append(h("p", { class: "message" }, "本病例已提交诊断；如需继续测量：", h("button", { class: "ghost", type: "button", style: "margin-left:8px", onclick: () => openCase(play.case.id) }, "重做本例")));
     else if (session.left === 0 && !session.result) controls.append(h("p", { class: "message" }, "测量步数已用完，请提交诊断。"));
 
     const rack = document.getElementById("rack");
@@ -548,7 +548,9 @@
       const cause = values.get("cause");
       const fixes = values.getAll("fix");
       if (!cause || !fixes.length) {
+        error.setAttribute("role", "alert");
         error.textContent = cause ? "请至少选择一项整改措施。" : "请先选择一个根因。";
+        error.scrollIntoView({ block: "nearest" });
         return;
       }
       const result = play.session.submit({ cause, fixes });
