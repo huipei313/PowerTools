@@ -112,7 +112,11 @@ function showHints(s) {
     const names = current.faults.filter((f) => s.faults.includes(f.id)).map((f) => f.label);
     hints.push(`故障生效中（${names.join('、')}），读数含故障影响`);
   }
-  if (s.time_scale < 1) hints.push(`慢放 1/${trim(1 / s.time_scale, 3)}，屏幕时间为仿真时间（SCPI 等外部脚本等待时间需放大 ${trim(1 / s.time_scale, 3)} 倍）`);
+  if (s.time_scale < 1) {
+    const factor = trim(1 / s.time_scale, 3);
+    const extra = $('scpi').hidden ? '' : `（SCPI 等外部脚本等待时间需放大 ${factor} 倍）`;
+    hints.push(`慢放 1/${factor}，屏幕时间为仿真时间${extra}`);
+  }
   const changed = current.params.filter((p) => Math.abs(s.params[p.name] - p.default) > 1e-9 * Math.abs(p.default)).length;
   if (changed) hints.push(`${changed} 个参数已改动，切换预设或重启服务后会丢失，需要时请“立即存档”或“导出参数”`);
   if (!LOCAL) hints.push('正在远程访问，各协议均无密码，请只在可信网络内使用');
@@ -183,6 +187,7 @@ setInterval(refreshMeasurements, 200);
 function syncScope() {
   $('run').textContent = scope.running ? '停止采集' : '继续采集';
   $('single').ariaPressed = String(scope.single);
+  $('single').textContent = scope.single ? '等待触发…' : '单次';
   $('tdiv').textContent = `${formatValue(scope.tdiv, 's')}/格`;
   const t = scope.trigger;
   $('trig-mode').value = t.mode;
@@ -207,7 +212,11 @@ function centerLevel() {
 }
 
 $('run').addEventListener('click', () => scope.setRunning(!scope.running));
-$('single').addEventListener('click', () => { if (scope.trigger.mode === 'off') centerLevel(); scope.armSingle(); });
+$('single').addEventListener('click', () => {
+  if (scope.trigger.mode === 'off') centerLevel();
+  scope.armSingle();
+  toast('已进入单次等待触发；若为稳态直流，请调整触发“电平”或注入负载阶跃');
+});
 $('auto').addEventListener('click', () => scope.autoScale());
 $('tdiv-down').addEventListener('click', () => scope.zoomTime(-1));
 $('tdiv-up').addEventListener('click', () => scope.zoomTime(1));
@@ -231,7 +240,7 @@ function download(name, text, type) {
 }
 $('csv').addEventListener('click', () => {
   const { text, count } = scope.csv(current.title);
-  if (!count) return toast('当前屏幕没有可导出的采样');
+  if (!count) return toast('当前屏幕没有可导出的采样（若处于“等待触发”，请先切回滚动或触发波形）');
   download(`virtualplant_sim_${current.name}.csv`, text, 'text/csv');
 });
 $('params-export').addEventListener('click', () => call('param.export').then(({ name, text }) => download(name, text, 'text/plain'), () => {}));
