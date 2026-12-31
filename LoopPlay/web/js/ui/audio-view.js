@@ -125,10 +125,10 @@
 
   let bif = { mc: null, pts: null };
   function drawAuxPlot(p) {
-    const q = plots.aux.begin(), rect = [46, 8, q.w - 58, q.h - 28];
+    const q = plots.aux.begin(), rect = [46, 18, q.w - 58, q.h - 38];
     $('au-aux-title').textContent = MODES[st.mode].aux;
     if (st.mode === 'ccm') {
-      const m = q.axes({ rect, x: [0, 20.5], y: [-80, 0], xTicks: [1, 5, 10, 15, 20], unitX: '谐波次数', unitY: 'dB（相对各自基波）' });
+      const m = q.axes({ rect, x: [0, 20.5], y: [-80, 0], xTicks: [1, 5, 10, 15, 20], unitX: '谐波次数', unitY: 'dB（相对基波）' });
       [[1.5, COL.c1, -3], [Math.min(p.load, 0.999), COL.c2, 3]].forEach(([ld, c, dx]) => {
         const co = A.fourierPWL(A.inductorShape(p.M, ld).pts, 20), h1 = Math.hypot(...co[0]);
         q.g.fillStyle = c;

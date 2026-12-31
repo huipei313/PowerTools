@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import html
 import json
 import os
 import re
@@ -36,7 +37,7 @@ CSP_DATA = f"default-src 'none'; form-action 'none'; {_LOCKED}"
 
 def _report_policy(script: str, *, sandbox: bool = True) -> str:
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode("ascii")
-    prefix = "sandbox allow-scripts allow-downloads; " if sandbox else ""
+    prefix = "sandbox allow-scripts allow-downloads allow-top-navigation-by-user-activation; " if sandbox else ""
     return (f"{prefix}default-src 'none'; script-src 'sha256-{digest}'; connect-src 'none'; "
             f"style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; {_LOCKED}")
 
@@ -218,34 +219,78 @@ def read_view_file(root: Path, *parts: str) -> bytes:
 
 
 _SCRIPT_HASH_RE = re.compile(r"script-src 'sha256-([^']+)'")
-_INLINE_SCRIPT_RE = re.compile(r"<script>(.*?)</script>", re.S)
+_SCRIPT_TAG_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
+_DATA_SCRIPT_TYPE_RE = re.compile(
+    r"""type\s*=\s*['"]?(?:application/(?:ld\+)?json|text/plain)['"]?""",
+    re.I,
+)
+_META_STYLE_SRC_RE = re.compile(
+    r'(<meta\b[^>]*http-equiv=["\']Content-Security-Policy["\'][^>]*\bstyle-src\s+)([^;"]+)',
+    re.I,
+)
 
 
-def _inject_stale_notice(html_text: str) -> bytes:
-    banner = (
-        '<style>.ph-stale-notice{font-family:system-ui,"Microsoft YaHei",sans-serif;max-width:640px;'
+def _allow_meta_style(html_text: str, css: str) -> str:
+    digest = base64.b64encode(hashlib.sha256(css.encode("utf-8")).digest()).decode("ascii")
+    token = f"'sha256-{digest}'"
+    return _META_STYLE_SRC_RE.sub(lambda m: f"{m.group(1)}{m.group(2)} {token}", html_text, count=1)
+
+
+def _inject_html_banner(html_text: str, css: str, markup: str) -> bytes:
+    updated = _allow_meta_style(html_text, css)
+    snippet = f"<style>{css}</style>{markup}"
+    body_match = re.search(r"<body\b[^>]*>", updated, re.I)
+    if body_match:
+        pos = body_match.end()
+        return (updated[:pos] + snippet + updated[pos:]).encode("utf-8")
+    return (snippet + updated).encode("utf-8")
+
+
+def _inject_stale_notice(html_text: str, back_url: str = "/") -> bytes:
+    css = (
+        '.ph-stale-notice{font-family:system-ui,"Microsoft YaHei",sans-serif;max-width:640px;'
         'margin:1.5rem auto;padding:1.25rem 1.5rem;background:#fff4df;border:1px solid #d99b26;'
         'border-radius:12px;color:#18212f;line-height:1.6}.ph-stale-notice strong{display:block;'
         'font-size:1.05rem;margin-bottom:.4rem}.ph-stale-notice p{margin:.35rem 0;color:#4b5a70}'
         '.ph-stale-notice a{display:inline-block;margin-top:.6rem;padding:.45rem .9rem;border-radius:8px;'
-        'background:#1d63dc;color:#fff;text-decoration:none;font-weight:600}</style>'
+        'background:#1d63dc;color:#fff;text-decoration:none;font-weight:600}'
+    )
+    href = html.escape(back_url, quote=True)
+    markup = (
         '<div class="ph-stale-notice" role="alert">'
         '<strong>该历史报告由旧版模板生成，交互脚本已被安全策略拦截</strong>'
         '<p>PowerHub 仅允许执行与当前安装模板哈希一致的报告脚本。'
         '请返回工作台点击“渲染示例主题”或重新运行对应实验，以生成最新交互报告。</p>'
-        '<a href="/">← 返回工作台</a></div>'
+        f'<a href="{href}" target="_top">← 返回工作台</a></div>'
     )
-    body_match = re.search(r"<body\b[^>]*>", html_text, re.I)
-    if body_match:
-        pos = body_match.end()
-        return (html_text[:pos] + banner + html_text[pos:]).encode("utf-8")
-    return (html_text + banner).encode("utf-8")
+    return _inject_html_banner(html_text, css, markup)
 
 
-def file_response(body: bytes, content_type: str, csp: str) -> web.Response:
+def _inject_back_bar(html_text: str, back_url: str = "/") -> bytes:
+    css = (
+        '.ph-back-bar{display:flex;align-items:center;gap:12px;padding:8px 16px;'
+        'background:#18212f;color:#e7edf7;font:13px/1.4 system-ui,"Microsoft YaHei",sans-serif;'
+        'border-bottom:1px solid #2b394f}.ph-back-bar a{color:#7db3ff;text-decoration:none;font-weight:600}'
+        '.ph-back-bar a:hover{text-decoration:underline}.ph-back-bar span{opacity:.7}'
+        '@media print{.ph-back-bar{display:none}}'
+    )
+    href = html.escape(back_url, quote=True)
+    markup = (
+        '<nav class="ph-back-bar" aria-label="PowerHub 导航">'
+        f'<a href="{href}" target="_top">← 返回工作台</a>'
+        '<span>PowerHub 在线报告视图</span></nav>'
+    )
+    return _inject_html_banner(html_text, css, markup)
+
+
+def file_response(body: bytes, content_type: str, csp: str, *, back_url: str = "/") -> web.Response:
     if content_type.startswith("text/html") and (m_csp := _SCRIPT_HASH_RE.search(csp)):
         text = body.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-        scripts = _INLINE_SCRIPT_RE.findall(text)
+        scripts = [
+            content
+            for attrs, content in _SCRIPT_TAG_RE.findall(text)
+            if not _DATA_SCRIPT_TYPE_RE.search(attrs)
+        ]
         if scripts:
             expected = m_csp.group(1)
             matched = any(
@@ -253,7 +298,9 @@ def file_response(body: bytes, content_type: str, csp: str) -> web.Response:
                 for s in scripts
             )
             if not matched:
-                body = _inject_stale_notice(text)
+                body = _inject_stale_notice(text, back_url)
+            else:
+                body = _inject_back_bar(text, back_url)
     return web.Response(
         body=body,
         headers={

@@ -214,7 +214,7 @@ class BOMGuardService:
                 reports = await asyncio.to_thread(self._list_reports)
                 return web.json_response({"reports": reports[:_LIST_LIMIT], "total": len(reports)})
             if path.startswith("/reports/"):
-                return await self._handle_report_file(path.removeprefix("/reports/"))
+                return await self._handle_report_file(request, path.removeprefix("/reports/"))
         elif request.method == "POST" and path in ("/api/check", "/api/diff", "/api/demo"):
             action = {"/api/check": self._handle_check, "/api/diff": self._handle_diff, "/api/demo": self._handle_demo}
             try:
@@ -223,12 +223,12 @@ class BOMGuardService:
                 raise RequestError(400, hide_dirs(str(exc))) from exc
         raise RequestError(404, "未找到")
 
-    async def _handle_report_file(self, tail: str) -> web.Response:
+    async def _handle_report_file(self, request: web.Request, tail: str) -> web.Response:
         parts = tail.split("/")
         if len(parts) != 2 or parts[1] != "report.html" or not _REPORT_ID_RE.fullmatch(parts[0]):
             raise RequestError(404, "未找到报告")
         body = await asyncio.to_thread(read_view_file, self.config.reports_dir, *parts)
-        return file_response(body, "text/html; charset=utf-8", CSP_BOM)
+        return file_response(body, "text/html; charset=utf-8", CSP_BOM, back_url=f"{request.scheme}://{request.host}/")
 
     def _rules(self, files: dict[str, FormPart]) -> tuple[Path, str]:
         if "rules" in files:

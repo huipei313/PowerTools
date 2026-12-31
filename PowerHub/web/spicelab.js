@@ -11,6 +11,28 @@ function showStatus(cls, text) {
 const JOB_LABELS = { queued: '排队中', running: '运行中', done: '已完成', no_result: '无有效结果', cancelled: '已取消', error: '失败' };
 const JOB_CLASS = { queued: 'warn', running: 'accent', done: 'ok', no_result: 'err', cancelled: 'warn', error: 'err' };
 
+function formatTime(iso) {
+  if (!iso) return '—';
+  return String(iso).replace('T', ' ').replace(/\+\d{2}:\d{2}$/, '');
+}
+
+async function cancelJob(button, jobId, label) {
+  button.disabled = true;
+  showStatus('info', `正在取消：${label}…`);
+  try {
+    await api('/api/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_id: jobId }),
+    });
+    showStatus('ok', `已请求取消：${label}`);
+    await refreshJobs();
+  } catch (err) {
+    showStatus('err', `取消失败：${err.message}`);
+    button.disabled = false;
+  }
+}
+
 async function runAction(button, url, payload, label) {
   button.disabled = true;
   showStatus('info', `正在${label}…`);
@@ -98,7 +120,7 @@ function renderReports(reports) {
       'article',
       { className: 'card' },
       el('div', { className: 'card-head' }, el('div', {}, el('h3', { className: 'card-title', textContent: r.name }), el('p', { className: 'card-sub', textContent: r.mode_title })), el('span', { className: 'badge accent', textContent: r.source })),
-      el('div', { className: 'card-meta' }, el('span', { textContent: `仿真 ${r.total} 次 · 通过 ${r.pass_count} · 异常 ${r.error_count}` }), el('span', { textContent: r.generated || '—' }), el('span', { textContent: `来源：${r.source_label || '—'}` })),
+      el('div', { className: 'card-meta' }, el('span', { textContent: `仿真 ${r.total} 次 · 通过 ${r.pass_count} · 异常 ${r.error_count}` }), el('span', { textContent: formatTime(r.generated) }), el('span', { textContent: `来源：${r.source_label || '—'}` })),
       el('div', { className: 'card-actions' }, ...actions),
     );
   });
@@ -115,8 +137,20 @@ async function loadJobs() {
     let detail = j.error || '';
     if (!detail) {
       if (j.stats) detail = `${j.stats.source}：${j.stats.total} 次，异常 ${j.stats.errors}`;
-      else if (j.status === 'running') detail = `运行中（入队时间 ${(j.queued_at || '').replace('T', ' ')}，每 2 秒自动刷新）`;
-      else detail = `入队时间 ${(j.queued_at || '').replace('T', ' ')}`;
+      else if (j.status === 'running') detail = `${j.cancelling ? '正在中止当前仿真…' : '运行中'}（入队时间 ${formatTime(j.queued_at)}，每 2 秒自动刷新）`;
+      else detail = `入队时间 ${formatTime(j.queued_at)}`;
+    }
+    let actionCell = '—';
+    if (j.report_url) {
+      actionCell = el('a', { className: 'btn', href: j.report_url, target: '_blank', rel: 'noopener', textContent: '查看报告' });
+    } else if (j.status === 'queued' || j.status === 'running') {
+      actionCell = el('button', {
+        className: 'btn',
+        type: 'button',
+        disabled: Boolean(j.cancelling),
+        textContent: j.cancelling ? '取消中…' : '取消',
+        onclick: (e) => cancelJob(e.currentTarget, j.id, `${j.name} · ${j.mode_title}`),
+      });
     }
     return el(
       'tr',
@@ -124,7 +158,7 @@ async function loadJobs() {
       el('td', { textContent: `${j.name} · ${j.mode_title}` }),
       el('td', { className: 'nowrap' }, el('span', { className: `badge ${JOB_CLASS[j.status] || ''}`, textContent: JOB_LABELS[j.status] || j.status })),
       el('td', { textContent: detail }),
-      el('td', { className: 'nowrap' }, j.report_url ? el('a', { className: 'btn', href: j.report_url, target: '_blank', rel: 'noopener', textContent: '查看报告' }) : '—'),
+      el('td', { className: 'nowrap' }, actionCell),
     );
   });
   $('jobs').replaceChildren(el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows)));

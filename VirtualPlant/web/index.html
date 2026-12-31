@@ -11,8 +11,8 @@
 <body>
 <div id="boot" class="boot">
   <h1>VirtualPlant 虚拟仿真控制台</h1>
-  <p>正在连接本地仿真服务……</p>
-  <p>如果是双击文件打开的，页面会停在这里。请在项目目录运行 <code>uv run virtualplant serve</code>，再访问 <code>http://127.0.0.1:8765/</code>。</p>
+  <p id="boot-status">正在连接本地仿真服务……</p>
+  <p id="boot-tip">如果是双击文件打开的，页面会停在这里。请在项目目录运行 <code>uv run virtualplant serve</code>，再访问 <code>http://127.0.0.1:8765/</code>。</p>
 </div>
 
 <div id="app" hidden>
@@ -94,8 +94,8 @@
     <p class="muted compare-note">提醒：两条都是固定噪声种子的单次仿真，只适合比较趋势。写进报告或简历时请注明“仿真”，不能写成实测。</p>
     <canvas id="compare-canvas" aria-label="A、B 波形叠加，数值见下方指标表"></canvas>
     <div class="compare-tables">
-      <table><thead><tr><th>指标</th><th>A</th><th>B</th><th>变化</th></tr></thead><tbody id="compare-metrics"></tbody></table>
-      <table><thead><tr><th>不同的参数</th><th>A</th><th>B</th></tr></thead><tbody id="compare-params"></tbody></table>
+      <div class="compare-table-wrap"><table><thead><tr><th>指标</th><th>A</th><th>B</th><th>变化</th></tr></thead><tbody id="compare-metrics"></tbody></table></div>
+      <div class="compare-table-wrap"><table><thead><tr><th>不同的参数</th><th>A</th><th>B</th></tr></thead><tbody id="compare-params"></tbody></table></div>
     </div>
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>

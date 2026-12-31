@@ -20,13 +20,15 @@ function call(method, params) {
 }
 const run = (method, params) => call(method, params).then((s) => s?.epoch !== undefined && !s.channels && showState(s), () => {});
 
-$('app').hidden = false;
-if (/^(plant|virtualplant)\./i.test(location.hostname)) {
+const isPowerHub = /^(plant|virtualplant)\./i.test(location.hostname);
+if (isPowerHub) {
   const link = $('portal-link');
   if (link) {
     link.href = `${location.protocol}//${location.hostname.replace(/^[^.]+\./, '')}${location.port ? `:${location.port}` : ''}/`;
     link.hidden = false;
   }
+  const tip = $('boot-tip');
+  if (tip) tip.textContent = '正在通过 PowerHub 网关连接内嵌仿真引擎，若长时间停留请确认 PowerHub 服务正在运行。';
 }
 const scope = new Scope($('scope'), $('readout'));
 const rpc = new RpcClient(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, {
@@ -55,6 +57,7 @@ const rpc = new RpcClient(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${
       await terminal.refresh();
       await records.refresh();
       $('boot').hidden = true;
+      $('app').hidden = false;
     } catch (e) { toast(e.message); }
   },
 });
@@ -73,6 +76,7 @@ function load(description) {
   faults.build(description.faults);
   $('trig-source').replaceChildren(...description.channels.map((c, i) => element('option', { value: i, textContent: c.label })));
   buildTable();
+  records.setPreset(description.name);
   showState(description.state);
   syncScope();
 }

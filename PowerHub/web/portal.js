@@ -48,7 +48,11 @@ function renderCard(tool) {
   );
 }
 
+let loadingStatus = false;
+
 async function loadStatus() {
+  if (loadingStatus) return;
+  loadingStatus = true;
   const errBox = $('error');
   const btn = $('refresh');
   const ts = $('updated-at');
@@ -69,10 +73,24 @@ async function loadStatus() {
     errBox.textContent = `无法获取服务状态：${err.message}${stale}`;
     errBox.hidden = false;
   } finally {
+    loadingStatus = false;
     if (btn) {
       btn.disabled = false;
       btn.textContent = '刷新状态';
     }
+  }
+}
+
+const guide = $('onboarding-guide');
+if (guide) {
+  try {
+    const saved = localStorage.getItem('powerhub.onboardingOpen');
+    guide.open = saved === null ? true : saved === '1';
+    guide.addEventListener('toggle', () => {
+      try { localStorage.setItem('powerhub.onboardingOpen', guide.open ? '1' : '0'); } catch (_) {}
+    });
+  } catch (_) {
+    guide.open = true;
   }
 }
 
