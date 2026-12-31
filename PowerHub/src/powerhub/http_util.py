@@ -37,7 +37,7 @@ CSP_DATA = f"default-src 'none'; form-action 'none'; {_LOCKED}"
 
 def _report_policy(script: str, *, sandbox: bool = True) -> str:
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode("ascii")
-    prefix = "sandbox allow-scripts allow-downloads allow-top-navigation-by-user-activation; " if sandbox else ""
+    prefix = "sandbox allow-scripts allow-downloads; " if sandbox else ""
     return (f"{prefix}default-src 'none'; script-src 'sha256-{digest}'; connect-src 'none'; "
             f"style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; {_LOCKED}")
 
