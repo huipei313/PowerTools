@@ -144,6 +144,11 @@ DebugER.Engine = (function () {
       });
     }
 
+    nextHintEvidence() {
+      const answer = DebugER.Seal.open(this.case.sealed);
+      return (answer.evidence || []).find((e) => !this.collected(e)) || null;
+    }
+
     submit({ cause, fixes }) {
       if (this.result) return this.result;
       const answer = DebugER.Seal.open(this.case.sealed);

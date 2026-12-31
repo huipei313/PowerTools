@@ -402,7 +402,7 @@
       !session.result ? h("button", {
         class: "ghost", type: "button", id: "hint-button",
         onclick: () => {
-          const nextEv = play.case.answer.evidence.find((e) => !session.collected(e));
+          const nextEv = session.nextHintEvidence();
           if (!nextEv) {
             play.message = "提示：已收集完本病例的全部关键证据，请结合测量记录与元件标称值提交诊断。";
           } else {

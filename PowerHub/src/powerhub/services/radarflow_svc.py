@@ -157,7 +157,7 @@ class RadarFlowService:
             if path == "/api/topics":
                 return web.json_response({"topics": await asyncio.to_thread(self._discover_topics)})
             if path.startswith("/view/"):
-                return await self._handle_view(path.removeprefix("/view/"))
+                return await self._handle_view(request, path.removeprefix("/view/"))
         elif request.method == "POST" and path in ("/api/render", "/api/demo"):
             action = self._handle_render if path == "/api/render" else self._handle_demo
             try:
@@ -166,7 +166,7 @@ class RadarFlowService:
                 raise RequestError(400, redact(hide_dirs("; ".join(exc.messages)))) from exc
         raise RequestError(404, "未找到")
 
-    async def _handle_view(self, tail: str) -> web.Response:
+    async def _handle_view(self, request: web.Request, tail: str) -> web.Response:
         parts = tail.split("/")
         if len(parts) != 3:
             raise RequestError(404, "未找到")
@@ -177,7 +177,10 @@ class RadarFlowService:
         if mime is None or int(idx_raw) >= len(self.output_dirs):
             raise RequestError(404, "未找到")
         body = await asyncio.to_thread(read_view_file, self.output_dirs[int(idx_raw)], topic_id, filename)
-        return file_response(body, mime, CSP_RADAR if filename.endswith(".html") else CSP_DATA)
+        return file_response(
+            body, mime, CSP_RADAR if filename.endswith(".html") else CSP_DATA,
+            back_url=f"{request.scheme}://{request.host}/",
+        )
 
     async def _render(
         self, topic: Path, inputs: list[Path], history: Path | None = None, now: datetime | None = None

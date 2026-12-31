@@ -31,7 +31,7 @@ export function changeText(key, a, b) {
 /** 调参存档列表与 A/B 对比窗口。 */
 export class RecordPanel {
   constructor(rpc, $, toast) {
-    Object.assign(this, { rpc, $, toast, picked: { a: null, b: null }, items: [] });
+    Object.assign(this, { rpc, $, toast, picked: { a: null, b: null }, items: [], preset: null });
     this.dialog = $('compare');
     $('record-save').addEventListener('click', () => this.#run('record.save'));
     $('record-auto').addEventListener('change', (e) => this.#run('record.auto', { enabled: e.target.checked }));
@@ -44,20 +44,35 @@ export class RecordPanel {
     return this.rpc.call(method, params).catch((e) => { this.toast(e.message); return null; });
   }
 
+  setPreset(preset) {
+    if (this.preset !== preset) {
+      this.preset = preset;
+      if (this.dialog.open) this.dialog.close();
+      this.picked = { a: null, b: null };
+      this.#render();
+    }
+  }
+
+  #visibleItems() {
+    return this.preset ? this.items.filter((r) => !r.preset || r.preset === this.preset) : this.items;
+  }
+
   async refresh() {
     const status = await this.rpc.call('record.status').catch(() => null);
     this.$('records').hidden = !status;
     if (!status) return;
     this.$('record-auto').checked = status.auto;
     this.items = await this.#run('record.list') ?? [];
+    const visible = this.#visibleItems();
     for (const side of ['a', 'b']) {
-      if (!this.items.some((r) => r.id === this.picked[side])) this.picked[side] = null;
+      if (!visible.some((r) => r.id === this.picked[side])) this.picked[side] = null;
     }
     this.#render();
   }
 
   #render() {
-    this.$('record-list').replaceChildren(...this.items.map((r) => {
+    const visible = this.#visibleItems();
+    this.$('record-list').replaceChildren(...visible.map((r) => {
       const pick = (side) => {
         const input = element('input', { type: 'radio', name: `record-${side}`, checked: this.picked[side] === r.id,
           ariaLabel: `选为 ${side.toUpperCase()}：${nameOf(r)}` });
@@ -82,8 +97,8 @@ export class RecordPanel {
             if (confirm(`删除存档“${nameOf(r)}”？`)) { await this.#run('record.delete', { id: r.id }); this.refresh(); }
           })));
     }));
-    if (!this.items.length) {
-      this.$('record-list').append(element('p', { className: 'muted', textContent: '开启输出、注入故障或改参数后会自动存档。' }));
+    if (!visible.length) {
+      this.$('record-list').append(element('p', { className: 'muted', textContent: '当前预设暂无存档，开启输出、注入故障或改参数后会自动保存。' }));
     }
     this.#syncButton();
   }

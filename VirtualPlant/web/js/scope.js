@@ -31,7 +31,9 @@ export class Scope {
   }
 
   configure(channels, sampleDt, timeScale) {
-    this.channels = channels.map((c, i) => ({ ...c, perDiv: c.per_div, color: this.colors[i] }));
+    this.channels = channels.map((c, i) => ({
+      ...c, perDiv: c.per_div, defaultPerDiv: c.per_div, defaultPosition: c.position, color: this.colors[i],
+    }));
     this.buffer = new WaveBuffer(channels.length);
     this.sampleDt = sampleDt;
     this.tdiv = ceil125(timeScale / COLS);
@@ -83,9 +85,15 @@ export class Scope {
     this.channels.forEach((c, i) => {
       const m = c.visible && measure(this.buffer, i, from, to);
       if (!m) return;
+      if (m.pp < 1e-6 && Math.abs(m.mean) < 1e-6) {
+        c.perDiv = c.defaultPerDiv ?? c.perDiv;
+        c.position = c.defaultPosition ?? 0;
+        return;
+      }
       const steadyDc = Math.abs(m.mean) > 1e-6 && m.pp < 0.05 * Math.abs(m.mean);
       const minScale = steadyDc ? Math.abs(m.mean) * 0.1 : Math.abs(m.mean) * 1e-3;
-      c.perDiv = ceil125(Math.max(m.pp / (ROWS - 2), minScale, 1e-9));
+      const floor = Math.max(1e-6, (c.defaultPerDiv ?? 1) * 1e-3);
+      c.perDiv = ceil125(Math.max(m.pp / (ROWS - 2), minScale, floor));
       c.position = -Math.round((m.max + m.min) / 2 / c.perDiv * 10) / 10;
     });
     this.onChange();

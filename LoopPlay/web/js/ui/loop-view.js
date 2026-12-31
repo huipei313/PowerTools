@@ -160,10 +160,16 @@
     schedule();
   }
 
+  let pzSelect = null;
+
   // ---------- 零极点 ----------
   function drawPz(a) {
     const p = plots.pz.begin(), pz = a.pz, Ts = a.sys.Ts;
     const mode = !pz.digital ? 's' : state.pzMode === 'auto' ? 'z' : state.pzMode;
+    if (!pz.digital && state.pzMode === 'z' && pzSelect) {
+      state.pzMode = 'auto';
+      pzSelect('auto');
+    }
     for (const b of $('pz-mode').children) b.disabled = !pz.digital && b.dataset.id === 'z';
     const ln = (z) => { const r = Math.hypot(z[0], z[1]); return r > 1e-12 ? [Math.log(r) / Ts, Math.atan2(z[1], z[0]) / Ts] : null; };
     const toS = (list) => list.map(ln).filter(Boolean);
@@ -225,8 +231,11 @@
     if (b) p.line(m, b.t, b.y, COL.c1, 1.2, [3, 4]);
     p.line(m, s.t, s.y, a.stable ? COL.c1 : COL.alarm, 2);
     if (a.stable) {
-      if (s.kind === 'load') p.dot(m.X(s.tPeak), m.Y(s.peak), COL.bright, 3);
-      if (s.kind === 'load') p.text(si(s.peak, 3, 'V'), m.X(s.tPeak) + 8, m.Y(s.peak), COL.bright, L + rect[2]);
+      if (s.kind === 'load') {
+        p.dot(m.X(s.tPeak), m.Y(s.peak), COL.bright, 3);
+        const py = Math.min(rect[1] + rect[3] - 16, Math.max(rect[1] + 16, m.Y(s.peak) - 10));
+        p.text(si(s.peak, 3, 'V'), m.X(s.tPeak) + 8, py, COL.bright, L + rect[2]);
+      }
       if (s.settle !== null) p.vline(m, s.settle, COL.text, '±5% ' + si(s.settle, 3, 's'), 0);
     } else p.text('闭环不稳定，响应发散', L + 12, rect[1] + 26, COL.alarm);
   }
@@ -368,7 +377,8 @@
     $('topo').addEventListener('change', (e) => changeTopology(e.target.value));
     $('comp').addEventListener('change', (e) => { state.cfg.compensator = { type: e.target.value }; setConfig(state.cfg); });
     $('comp-form').addEventListener('change', (e) => changeForm(e.target.value));
-    UI.segment($('pz-mode'), [['auto', '自动'], ['s', 'S 域'], ['z', 'Z 域']], (id) => { state.pzMode = id; schedule(); })('auto');
+    pzSelect = UI.segment($('pz-mode'), [['auto', '自动'], ['s', 'S 域'], ['z', 'Z 域']], (id) => { state.pzMode = id; schedule(); });
+    pzSelect('auto');
     $('pin').addEventListener('click', () => pin(state.pinned ? null : LP.ui.loopView.analysis()));
     const ro = new ResizeObserver(schedule);
     for (const c of document.querySelectorAll('#loop-view canvas')) ro.observe(c);

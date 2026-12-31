@@ -81,29 +81,33 @@ class JobCancelled(Exception):
 
 
 class _StopSignal(threading.Event):
-    """SpiceLab's Runner clears its stop event after a failure; a shutdown request must survive that."""
+    """SpiceLab's Runner clears its stop event after a failure; shutdown or job cancel must survive that."""
 
-    def __init__(self, shutdown: threading.Event) -> None:
+    def __init__(self, *events: threading.Event) -> None:
         super().__init__()
-        self._shutdown = shutdown
+        self._events = events
 
     def is_set(self) -> bool:
-        return super().is_set() or self._shutdown.is_set()
+        return super().is_set() or any(ev.is_set() for ev in self._events)
 
 
 class _JobExecutor(LTspiceExecutor):
-    def __init__(self, exe: Path, shutdown: threading.Event) -> None:
+    def __init__(self, exe: Path, shutdown: threading.Event, cancel: threading.Event) -> None:
         super().__init__(exe)
         self._shutdown = shutdown
-        self.stop = _StopSignal(shutdown)
+        self._cancel = cancel
+        self.stop = _StopSignal(shutdown, cancel)
+
+    def _aborted(self) -> bool:
+        return self._shutdown.is_set() or self._cancel.is_set()
 
     def __call__(self, work_dir: Path, filename: str, timeout_s: float) -> int:
-        if self._shutdown.is_set():
+        if self._aborted():
             raise JobCancelled
         try:
             return super().__call__(work_dir, filename, timeout_s)
         except subprocess.TimeoutExpired:
-            if self._shutdown.is_set():
+            if self._aborted():
                 raise JobCancelled from None
             raise
 
@@ -115,6 +119,7 @@ def _run_job_sync(
     run_out_dir: Path,
     ltspice_hint: str,
     shutdown: threading.Event,
+    cancel: threading.Event,
     experiments_dir: Path,
 ) -> dict[str, Any]:
     if local_path(experiments_dir, exp_id, "experiment.yaml") != exp_yaml:
@@ -124,7 +129,7 @@ def _run_job_sync(
         raise ConfigError("实验网表必须位于实验根目录内")
     if mode not in config.modes:
         raise ConfigError(f"{exp_yaml.name} 未配置模式：{mode}")
-    executor = _JobExecutor(find_ltspice(ltspice_hint or config.ltspice), shutdown)
+    executor = _JobExecutor(find_ltspice(ltspice_hint or config.ltspice), shutdown, cancel)
     with staged_report(run_out_dir, exp_id, mode) as out_dir:
         runner = Runner(
             netlist, executor, timeout_s=config.timeout_s, workers=config.workers, threads=config.threads,
@@ -132,10 +137,10 @@ def _run_job_sync(
         )
         experiment = Experiment(config, runner)
         result = RUNNERS[mode](experiment)
-        if shutdown.is_set():
+        if shutdown.is_set() or cancel.is_set():
             raise JobCancelled
         write_report(out_dir, build_payload(experiment, mode, result))
-        if shutdown.is_set():
+        if shutdown.is_set() or cancel.is_set():
             raise JobCancelled
     try:
         _refresh_index(run_out_dir)
@@ -286,6 +291,13 @@ class SpiceLabService:
     async def _worker_loop(self) -> None:
         while not self._shutdown.is_set():
             job = await self._queue.get()
+            cancel_ev: threading.Event = job["_cancel"]
+            if job["status"] == "cancelled" or cancel_ev.is_set():
+                job["status"] = "cancelled"
+                job.setdefault("finished_at", datetime.now().astimezone().isoformat(timespec="seconds"))
+                self._queue.task_done()
+                self._trim_history()
+                continue
             job["status"] = "running"
             job["started_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
             try:
@@ -297,6 +309,7 @@ class SpiceLabService:
                     self.config.run_out_dir,
                     self.config.ltspice,
                     self._shutdown,
+                    cancel_ev,
                     self.config.experiments_dir,
                 )
                 src_idx = self.output_dirs.index(self.config.run_out_dir.resolve())
@@ -338,11 +351,13 @@ class SpiceLabService:
             if path == "/api/jobs":
                 return web.json_response({"jobs": [self._public_job(j) for j in reversed(self._jobs)]})
             if path.startswith("/view/"):
-                return await self._handle_view(path.removeprefix("/view/"))
+                return await self._handle_view(request, path.removeprefix("/view/"))
         elif request.method == "POST" and path == "/api/check":
             return await self._handle_check(request)
         elif request.method == "POST" and path == "/api/run":
             return await self._handle_run(request)
+        elif request.method == "POST" and path == "/api/cancel":
+            return await self._handle_cancel(request)
         raise RequestError(404, "未找到")
 
     async def _find_experiment(self, body: dict[str, Any]) -> tuple[Path, dict[str, Any]]:
@@ -393,6 +408,7 @@ class SpiceLabService:
             "status": "queued",
             "queued_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "_yaml_path": str(yaml_path),
+            "_cancel": threading.Event(),
         }
         if self._shutdown.is_set() or not self._worker or self._worker.done():
             raise RequestError(503, "仿真队列未启动或正在停止")
@@ -400,7 +416,23 @@ class SpiceLabService:
         self._queue.put_nowait(job)
         return web.json_response({"job": self._public_job(job), "duplicate": False}, status=202)
 
-    async def _handle_view(self, tail: str) -> web.Response:
+    async def _handle_cancel(self, request: web.Request) -> web.Response:
+        body = await read_json_body(request)
+        job_id = str(body.get("job_id", "")).strip()
+        job = next((j for j in self._jobs if j["id"] == job_id), None)
+        if job is None:
+            raise RequestError(404, "未找到对应任务")
+        if job["status"] not in ("queued", "running"):
+            return web.json_response({"job": self._public_job(job), "cancelled": False})
+        job["_cancel"].set()
+        if job["status"] == "queued":
+            job["status"] = "cancelled"
+            job["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        else:
+            job["cancelling"] = True
+        return web.json_response({"job": self._public_job(job), "cancelled": True})
+
+    async def _handle_view(self, request: web.Request, tail: str) -> web.Response:
         parts = tail.split("/")
         if len(parts) != 4:
             raise RequestError(404, "未找到")
@@ -411,4 +443,7 @@ class SpiceLabService:
         if mime is None or int(idx_raw) >= len(self.output_dirs):
             raise RequestError(404, "未找到")
         body = await asyncio.to_thread(read_view_file, self.output_dirs[int(idx_raw)], exp_id, mode, filename)
-        return file_response(body, mime, CSP_SPICE if filename.endswith(".html") else CSP_DATA)
+        return file_response(
+            body, mime, CSP_SPICE if filename.endswith(".html") else CSP_DATA,
+            back_url=f"{request.scheme}://{request.host}/",
+        )

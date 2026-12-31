@@ -49,7 +49,12 @@ def test_concurrent_topic_uploads_publish_complete_versions(tmp_path: Path):
             active = current_report(folder)
             for key, name in (("view_url", "dashboard.html"), ("markdown_url", "diff_report.md"), ("json_url", "result.json")):
                 async with client.get(item[key], headers={"Host": "radar.localhost"}) as resp:
-                    assert resp.status == 200 and await resp.read() == (active / name).read_bytes()
+                    body = await resp.read()
+                    expected = (active / name).read_bytes()
+                    if name.endswith(".html"):
+                        assert resp.status == 200 and b"ph-back-bar" in body and item["title"].encode("utf-8") in body
+                    else:
+                        assert resp.status == 200 and body == expected
             assert item["title"] in titles
             versions = [folder, *(folder / ".powerhub-versions").iterdir()]
             assert len(versions) == len(titles)

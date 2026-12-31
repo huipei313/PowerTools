@@ -165,7 +165,7 @@ def _parser() -> argparse.ArgumentParser:
 
     sub = add("render", cmd_render, "合并核验 / 去重过滤并生成全部输出")
     sub.add_argument("--input", type=Path, nargs="+", required=True, help="JSON 文件或目录")
-    sub.add_argument("--out", type=Path, help="输出目录，默认 out/<主题 id>")
+    sub.add_argument("--out", type=Path, help="最终写入目录（直接写在此目录内，不附加主题 id）；默认 out/<主题 id>")
     sub.add_argument("--formats", nargs="+", choices=FORMATS, help="覆盖主题中的 output.formats")
     sub.add_argument("--history", type=Path, help="去重历史 JSON（daily_radar）")
     sub.add_argument("--commit-history", action="store_true", help="把本次入选条目写入去重历史")

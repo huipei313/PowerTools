@@ -207,13 +207,27 @@ function clearForm() {
 
 async function submit(event) {
   event.preventDefault();
+  const data = payload();
+  const missing = [];
+  if (!data.condition) missing.push('请选择工况');
+  if (!data.source_type) missing.push('请选择数据来源');
+  for (const field of plan.fields) {
+    if (field.required && (data.readings[field.key] === undefined || data.readings[field.key] === '')) {
+      missing.push(`请填写必填项：${field.label}`);
+    }
+  }
+  if (missing.length) {
+    showError($('message'), {message: '请先补全必填项后再提交', details: missing});
+    $('message').scrollIntoView({block: 'center'});
+    return;
+  }
   const total = images.reduce((sum, image) => sum + image.file.size, 0);
   if (total > plan.limits.body_bytes * 0.98) {
     showError($('message'), {message: '图片总大小超过上限，请减少图片后再提交'});
     return;
   }
   const form = new FormData();
-  form.append('payload', JSON.stringify(payload()));
+  form.append('payload', JSON.stringify(data));
   for (const image of images) {
     form.append('image', image.file, image.file.name || 'photo.jpg');
     form.append('image_kind', image.kind);
